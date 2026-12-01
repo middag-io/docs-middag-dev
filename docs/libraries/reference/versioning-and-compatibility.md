@@ -83,7 +83,9 @@ Every value below comes from the libraries' own `main`; the last column names th
 | WordPress (`middag-io/wordpress`) | 7.0 and 7.1 (the latest major and the previous one), on the PHP versions each one supports | `README.md` (Requirements); `ci.yml` (`wordpress-matrix`, `wordpress-integration`) |
 | Database engines (`middag-io/moodle`) | PostgreSQL, MySQL and MariaDB, as supported by the Moodle version in range             | `README.md`; `engines.yml`                                              |
 
-While `2.0.0` is in release candidate, the sibling requirement in `composer.json` is `^2.0.0-rc.1`; it becomes `^2.0` at the stable release.
+While `2.0.0` is in release candidate, the sibling requirement in the `composer.json` of `framework`, `moodle` and `wordpress` is `^2.0.0-rc.1`; it becomes `^2.0` at the stable release. `demo-standalone` still requires the `1.x` lines until it joins the family at `2.0.0`.
+
+The `highest` job proves the newest Symfony 8 minor. A library may also run a job that holds Symfony on the oldest 8.x minor of the range while that minor is supported upstream.
 
 How the Symfony range resolves per PHP version:
 
