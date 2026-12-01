@@ -25,7 +25,7 @@ This page states the `2.x` line of the library family. Support starts at `2.0.0`
 | Item                | Value                                                                                       |
 | ------------------- | ------------------------------------------------------------------------------------------- |
 | Package             | `middag-io/ui` ([middag-php-ui](https://github.com/middag-io/middag-php-ui)), Apache-2.0    |
-| PHP                 | `^8.3`: 8.3, 8.4 and 8.5                                                                    |
+| PHP                 | `^8.3`: 8.3, 8.4, 8.5 and 8.6                                                                    |
 | Symfony             | none: `ui` depends on no Symfony component                                                  |
 | Sibling libraries   | none: `ui` is the bottom of the stack and requires no other library                         |
 | Host                | none: `ui` runs with no host                                                                |

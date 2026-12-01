@@ -4,7 +4,7 @@ title: 'framework — Getting Started'
 
 # Getting Started with framework
 
-Requires PHP `^8.3` (8.3, 8.4 and 8.5 are supported; see [Platform](/libraries/reference/platform)). Install via Composer:
+Requires PHP `^8.3` (8.3, 8.4, 8.5 and 8.6 are supported; see [Platform](/libraries/reference/platform)). Install via Composer:
 
 ```bash
 composer require middag-io/framework
@@ -39,7 +39,7 @@ The same controller runs standalone, inside Moodle, or inside WordPress, by swap
 |--------|-----|
 | **Standalone** | Implement `BootstrapInterface`, build the container with `ContainerFactory::build()`, and serve through `StandaloneKernel`. |
 | **Moodle** | The OSS `middag-io/moodle` adapter (`MoodleBootstrap` plus the bridge contracts). |
-| **WordPress** | The OSS `middag-io/wordpress` adapter (in build-out). |
+| **WordPress** | The OSS `middag-io/wordpress` adapter. |
 
 ## Next
 

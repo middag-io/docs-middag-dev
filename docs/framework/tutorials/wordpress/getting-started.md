@@ -15,7 +15,7 @@ The adapter is a library, not a plugin. Your plugin is the composition root: it 
 
 | Item      | Version                                                                     |
 | --------- | --------------------------------------------------------------------------- |
-| PHP       | `^8.3` (8.3, 8.4 and 8.5), with the `intl`, `json`, `mbstring` and `pdo` extensions |
+| PHP       | `^8.3` (8.3, 8.4, 8.5 and 8.6), with the `intl`, `json`, `mbstring` and `pdo` extensions |
 | WordPress | 7.0 or 7.1                                                                  |
 | Composer  | 2.x                                                                         |
 

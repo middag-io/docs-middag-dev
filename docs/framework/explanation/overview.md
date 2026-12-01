@@ -25,7 +25,7 @@ This page states the `2.x` line of the library family. Support starts at `2.0.0`
 | Item                | Value                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------------------------- |
 | Package             | `middag-io/framework` ([middag-php-framework](https://github.com/middag-io/middag-php-framework)), Apache-2.0 |
-| PHP                 | `^8.3`: 8.3, 8.4 and 8.5, with the `intl`, `json`, `mbstring` and `pdo` extensions                       |
+| PHP                 | `^8.3`: 8.3, 8.4, 8.5 and 8.6, with the `intl`, `json`, `mbstring` and `pdo` extensions                       |
 | Symfony             | `^7.4 \|\| ^8.1` for every Symfony component it requires (contracts and polyfills keep their own ranges); PHP 8.3 resolves Symfony 7.4                    |
 | Sibling libraries   | `middag-io/ui`, on the family MAJOR (`^2.0` on `2.x`)                                                     |
 | Host                | none: the framework runs standalone; a host needs its adapter ([Moodle](../reference/adapters/moodle/), [WordPress](../reference/adapters/wordpress/)) |

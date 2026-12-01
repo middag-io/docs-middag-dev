@@ -18,7 +18,7 @@ Every library declares the same values. The Symfony row applies only to a librar
 | Sibling libraries                | the family MAJOR (`^2.0` on `2.x`)                 | `require` / `require-dev`                      |
 | Rector target                    | `LevelSetList::UP_TO_PHP_83`                       | `rector.php`                                   |
 | PHPStan PHP version              | `80300`                                            | `phpVersion` in the PHPStan config             |
-| CI PHP versions                  | 8.3, 8.4 and 8.5                                   | the library CI workflow                        |
+| CI PHP versions                  | 8.3, 8.4, 8.5 and 8.6                              | the library CI workflow                        |
 
 Rules:
 
@@ -41,29 +41,30 @@ Each library's CI runs these jobs on every pull request and on `main`.
 
 | Job                  | PHP           | Pin             | Purpose                                                                                     |
 | -------------------- | ------------- | --------------- | ------------------------------------------------------------------------------------------- |
-| Library check        | 8.3, 8.4, 8.5 | kept (`8.3.0`)  | Lint, static analysis, code style, Rector dry run, audit and tests                          |
-| `highest`            | 8.4, 8.5      | removed         | Installs the highest versions the range allows and runs the tests                           |
-| Version check        | —             | —               | `php-version-family-check`: reads the pull request title and commits against the release variable of the family and fails a commit type the open release does not allow. The family shares only the MAJOR; the check is being aligned with that policy, so follow the status it reports ([`CONTRIBUTING.md`](https://github.com/middag-io/middag-php-framework/blob/main/CONTRIBUTING.md) of each library) |
+| Library check        | 8.3, 8.4, 8.5, 8.6 | kept (`8.3.0`)  | Lint, static analysis, code style, Rector dry run, audit and tests                          |
+| `highest`            | 8.4, 8.5, 8.6 | removed         | Installs the highest versions the range allows and runs the tests                           |
+| `lowest`             | 8.3           | removed         | Installs the lowest versions the range allows and runs the tests; in a library with Symfony components it asserts that they resolve to 7.x (`ui` has no such job) |
+| Version check        | —             | —               | `php-version-family-check`: reads the pull request title and commits against the release variable of the family and fails a commit type the open release does not allow. See [Versioning and compatibility](./versioning-and-compatibility) for the policy and the `CONTRIBUTING.md` of each library for the check status |
 
 The `highest` job:
 
 - removes the platform pin before `composer update` (by unsetting `config.platform.php` or by overriding it for the run), so Composer resolves on the real PHP of the runner;
 - in a library that depends on a Symfony component, **asserts that its Symfony packages resolve to 8.x**: the packages listed in its `expect-majors` ([recipe per library](#recipe-per-library)). A green run that resolved Symfony 7.4 does not pass;
-- in a library with no Symfony component (`ui`), makes no Symfony assertion: its `expect-majors` is empty. The job still runs on 8.4 and 8.5 without the pin; it proves only the PHP range;
+- in a library with no Symfony component (`ui`), makes no Symfony assertion: its `expect-majors` is empty. The job still runs on 8.4, 8.5 and 8.6 without the pin; it proves only the PHP range;
 - runs the library's test suite (the demo leaves out its `api-coverage` group in this job).
 
-The library check and the `highest` job come from the shared PHP library check of `middag-io/actions` (`php-library-check`), a composite action called as a step. The PHP matrix lives in the library's own workflow, and each matrix cell passes its `php-version` to the action. The `highest` run calls the same action again on PHP 8.4 and 8.5: a second job (`php-library-check-highest`) in most libraries, extra entries of the same matrix in `ui`. It uses these inputs:
+The library check and the `highest` job come from the shared PHP library check of `middag-io/actions` (`php-library-check`), a composite action called as a step. The PHP matrix lives in the library's own workflow, and each matrix cell passes its `php-version` to the action. The `highest` run calls the same action again on PHP 8.4, 8.5 and 8.6: a second job (`php-library-check-highest`) in most libraries, extra entries of the same matrix in `ui`. It uses these inputs:
 
 | Input                 | Value in the `highest` call | Effect                                                                                                 |
 | --------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `php-version`         | `8.4` and `8.5` (matrix)    | Symfony 8.x needs PHP 8.4 or later, so 8.3 stays in the library check only                             |
+| `php-version`         | `8.4`, `8.5` and `8.6` (matrix) | Symfony 8.x needs PHP 8.4 or later, so 8.3 stays in the library check only                             |
 | `dependency-versions` | `highest`                   | Runs `composer update` instead of `composer install`                                                   |
 | `unset-platform-php`  | `true`                      | Unsets `config.platform.php` before the install, so the PHP of the runner constrains the resolution     |
 | `expect-majors`       | `<vendor>/<package>:<major>` items | Each listed package must be installed at that major version, or the job fails. Empty means no assertion |
 
 ### Recipe per library
 
-Every library runs the library check on `["8.3", "8.4", "8.5"]` and the `highest` job at least on `["8.4", "8.5"]`. The table lists what differs.
+Every library runs the library check on `["8.3", "8.4", "8.5", "8.6"]` and the `highest` job at least on `["8.4", "8.5", "8.6"]`. The table lists what differs.
 
 | Library                      | Call form                                                                                                                              | `expect-majors` of `highest`                                    | Own jobs, next to the shared check                                                                                                                  |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

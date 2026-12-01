@@ -8,7 +8,7 @@ The version family of the open-source MIDDAG PHP libraries: its members, its lif
 
 ## The family
 
-The open-source `middag-php-*` libraries form one version family. They live in separate repositories and share the MAJOR version; MINOR and PATCH releases are per library.
+The open-source `middag-php-*` libraries form one version family. They live in separate repositories and share only the MAJOR version; MINOR and PATCH releases are per library. This page is the single normative copy of the family policy: `API-STABILITY.md`, `CONTRIBUTING.md` and `AGENTS.md` of each library summarize it and link here.
 
 | Library                      | Package                     | License     | Kind     |
 | ---------------------------- | --------------------------- | ----------- | -------- |
@@ -36,10 +36,10 @@ From `2.0.0`:
 | -------- | --------------------------------------------------------------------------------------------------------------- |
 | PATCH    | Fixes only, per library                                                                                         |
 | MINOR    | Additive `@api` changes and new ranges, per library; never a break                                             |
-| MAJOR    | Breaking `@api` changes, released as a family MAJOR and following [Deprecation](#deprecation)                   |
+| MAJOR    | Breaking `@api` changes, released as a family MAJOR and following [Deprecation](#deprecation); the only part that raises a platform floor (PHP or Symfony line) |
 | Previous | The last MINOR of the previous MAJOR receives critical and high severity security fixes only, from an `N.x` branch opened at the cut, for 6 months or until the end of life of the PHP or host version that motivated the new MAJOR, whichever comes first; the pre-stable line has none |
 
-Fixes go to the latest MINOR of the current MAJOR, as PATCH releases.
+Fixes go to the latest MINOR of the current MAJOR, as PATCH releases. Support for a new PHP version or a new Symfony line arrives in a MINOR. The host range (Moodle, WordPress) belongs to the adapter: adding a host version, or dropping one whose upstream support has ended, is not a break ([Compatibility matrix](#compatibility-matrix)).
 
 ### Deprecation
 
@@ -72,26 +72,33 @@ Each MAJOR of the family publishes one matrix. The matrix is the support floor a
 
 ### `2.x`
 
-| Dimension                | Range                                                                                     |
-| ------------------------ | ----------------------------------------------------------------------------------------- |
-| PHP                      | 8.3, 8.4 and 8.5                                                                          |
-| Symfony                  | `^7.4 \|\| ^8.1`                                                                          |
-| Sibling libraries        | `^2.N` (each library requires its siblings at the lowest MINOR it needs)                 |
-| Moodle (`middag-io/moodle`) | 4.5 (PHP 8.3), 5.1, 5.2 and 5.3 (PHP 8.4; PHP 8.3 expected, not installed in CI) |
-| WordPress (`middag-io/wordpress`) | 7.0 and 7.1 (the latest major and the previous one), on the PHP versions each one supports |
-| Database engines (`middag-io/moodle`) | PostgreSQL, MySQL and MariaDB, as supported by the Moodle version in range |
+Every value below comes from the libraries' own `main`; the last column names the file that holds it, in each library repository. The matrix lists a value a library declares or tests, and a library never supports more than its `composer.json` allows.
+
+| Dimension                         | Range                                                                                     | Source                                                                  |
+| --------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| PHP                               | `^8.3`: 8.3, 8.4, 8.5 and 8.6                                                             | `composer.json` (`require.php`); `.github/workflows/ci.yml` (PHP matrix) |
+| Symfony                           | `^7.4 \|\| ^8.1`, tested on 7.4 (lowest) and 8.x (highest)                                 | `composer.json` (`symfony/*`); `ci.yml` (`highest` and `lowest` jobs)    |
+| Sibling libraries                 | `^2.N` (each library requires its siblings at the lowest MINOR it needs)                  | `composer.json` (`middag-io/*`)                                         |
+| Moodle (`middag-io/moodle`)       | 4.5 (PHP 8.3), 5.1, 5.2 and 5.3 (PHP 8.4; PHP 8.3 expected, not installed in CI)          | `README.md` (Requirements); `ci.yml` (`stan-matrix`); `engines.yml`      |
+| WordPress (`middag-io/wordpress`) | 7.0 and 7.1 (the latest major and the previous one), on the PHP versions each one supports | `README.md` (Requirements); `ci.yml` (`wordpress-matrix`, `wordpress-integration`) |
+| Database engines (`middag-io/moodle`) | PostgreSQL, MySQL and MariaDB, as supported by the Moodle version in range             | `README.md`; `engines.yml`                                              |
+
+While `2.0.0` is in release candidate, the sibling requirement in the `composer.json` of `framework`, `moodle` and `wordpress` is `^2.0.0-rc.1`; it becomes `^2.0` at the stable release. `demo-standalone` still requires the `1.x` lines until it joins the family at `2.0.0`.
+
+The `highest` job proves the newest Symfony 8 minor. A library may also run a job that holds Symfony on the oldest 8.x minor of the range while that minor is supported upstream.
 
 How the Symfony range resolves per PHP version:
 
-| PHP | Symfony line Composer resolves | Proven by                                      |
-| --- | ------------------------------ | ---------------------------------------------- |
-| 8.3 | 7.4                            | the pinned CI jobs (`config.platform.php` `8.3.0`) |
-| 8.4 | 8.x                            | the `highest` CI job                           |
-| 8.5 | 8.x                            | the `highest` CI job                           |
+| PHP | Symfony line Composer resolves | Proven by                                                |
+| --- | ------------------------------ | -------------------------------------------------------- |
+| 8.3 | 7.4                            | the pinned CI jobs (`config.platform.php` `8.3.0`) and the `lowest` job |
+| 8.4 | 8.x                            | the `highest` CI job                                     |
+| 8.5 | 8.x                            | the `highest` CI job                                     |
+| 8.6 | 8.x                            | the `highest` CI job                                     |
 
 Rules:
 
-- Symfony 8.x requires PHP 8.4 or later, so PHP 8.3 always resolves Symfony 7.4. In every library that depends on Symfony, CI tests Symfony 7.4 (the latest release, or the locked one in the demo) on PHP 8.3, 8.4 and 8.5 with the platform pinned to 8.3.0, and the latest 8.x release on PHP 8.4 and 8.5 (`highest`). The lowest versions the constraints allow are not tested yet. `ui` has no Symfony dependency, so its tests cover only the PHP range ([Platform](./platform)).
+- Symfony 8.x requires PHP 8.4 or later, so PHP 8.3 always resolves Symfony 7.4. In every library that depends on Symfony, CI tests Symfony 7.4 on PHP 8.3 with the platform pinned to 8.3.0 (`locked`), the lowest versions the constraints allow on PHP 8.3 (`lowest`) and the latest 8.x release on PHP 8.4, 8.5 and 8.6 (`highest`). `ui` has no Symfony dependency, so its tests cover only the PHP range ([Platform](./platform)).
 - The host columns bind the adapters only. `middag-io/ui` and `middag-io/framework` run with no host.
 - A Moodle version caps the PHP versions available on that host (Moodle 4.5 runs up to PHP 8.3). The adapter supports the intersection, never more.
 - The supported host versions belong to each adapter. Adding a host version is a MINOR of that adapter. A host version leaves the supported range when its official upstream support ends, unless its host rule below says otherwise; dropping it is not a breaking change and ships in a MINOR.
