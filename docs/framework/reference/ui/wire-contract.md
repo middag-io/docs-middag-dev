@@ -99,7 +99,7 @@ Navigation is built through [`NavigationRegistryInterface`](https://github.com/m
 
 ## Page props
 
-`schema/page-props.json` publishes the props of a page response, root `PageProps`, as `PageBuilder::toProps()` and `CrudBuilder::toProps()` return them: `contract` (required, the `PageContract`), plus `overlay`, `help`, `inspector` and `editablePanel`. The open-source client renders `overlay`; `help` and `inspector` are the open layer that carries data to a commercial client, and `editablePanel` carries the page-level editable panel config, which the open-source client does not render. The root is open, so a host can merge its own props into the same object; the typed slots stay strict.
+`schema/page-props.json` publishes the props of a page response, root `PageProps`, as `PageBuilder::toProps()` and `CrudBuilder::toProps()` return them: `contract` (required, the `PageContract`), plus `overlay`, `help`, `inspector` and `editablePanel`. The open-source client renders `overlay`; `help` and `inspector` are the open layer that carries data to a commercial client, and `editablePanel` carries the page-level editable panel config. The open-source client exports the panel components, but none of its shells mounts them, so a shell that does renders the panel. The root is open, so a host can merge its own props into the same object; the typed slots stay strict.
 
 ## Shared props
 
@@ -230,7 +230,7 @@ The open-source React client (`@middag-io/react`) reads most of the wire. A test
 | `Fragment`, `RegionUpdate`, `ActionResult` (provisional shapes) | No reader yet; see [Fragments and mutation results](#fragments-and-mutation-results). |
 | `FormPanelBlockData.steps`, `multiStep`, `FormStep.help` | Multi-step forms are not rendered. |
 | `PageContract.help`, `PageContract.inspector`, `PageProps.help`, `PageProps.inspector` | Rendered by the commercial client only. |
-| `PageProps.editablePanel` | The page-level editable panel config is not rendered by the Community client. |
+| `PageProps.editablePanel` | The Community client exports the panel components, but none of its shells mounts them; the config is read by a shell that does. |
 | `PageContract.version` | The client validates the shape and does not branch on the version. |
 | `BlockDescriptor.deferred` | The client reads `meta.lazyProp`, not the flag. |
 | `NavigationNode.drilldown` | A hint for the client shell; the Community shells do not read it. |
