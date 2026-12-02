@@ -20,12 +20,13 @@ A consumer wires each surface in its own composition root. The consumer kernel (
 
 ## REST
 
-WordPress models REST as registration: one `register_rest_route()` call per route with a boolean `permission_callback` and a `callback`, dispatched over `WP_REST_Request` and answered with `WP_REST_Response` or `WP_Error`. The adapter keeps that model. Two registrars produce the same namespace, so both can coexist while controllers migrate one by one.
+WordPress models REST as registration: one `register_rest_route()` call per route with a boolean `permission_callback` and a `callback`, dispatched over `WP_REST_Request` and answered with `WP_REST_Response` or `WP_Error`. The adapter keeps that model. Two registrars produce the same namespace, so both can serve one component.
 
 ### Imperative: `RestRouteRegistrar`
 
 - `addController($class)` collects classes; `register()` resolves each and, when it implements `Http/Contract/RestControllerInterface`, calls `registerRoutes($namespace)` with `{component}/{version}`.
 - The controller registers its own routes, usually through `AbstractWpRestController::route()` (see [Controller Bases](./controller-bases#rest-base)).
+- Authorization here is the controller's own: the permission callbacks it passes to `register_rest_route()`. This registrar does not read `#[Auth]`, so it refuses a controller that declares `#[Auth]` anywhere (the class, a method, an ancestor, a trait or an interface) with a `LogicException` instead of running it unprotected. Routes that need `#[Auth]` use the declarative registrar below.
 
 ### Declarative: `RestRouteAttributeRegistrar` + `WpRestKernel` {#declarative-restrouteattributeregistrar-wprestkernel}
 
