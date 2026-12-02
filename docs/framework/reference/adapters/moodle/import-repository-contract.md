@@ -4,7 +4,7 @@ title: 'Moodle Adapter — Import Repository (Backup/Restore, Downstream)'
 
 # Import Repository Contract & Operational Detail
 
-> **Downstream.** Only `BackupStepsProviderInterface` ships in this OSS adapter. The import repository described below lives in a proprietary package downstream of the adapter; it is documented here because it is the reference use of the adapter's backup contract. Names verified against the downstream code on 2026-11-04.
+> **Downstream.** Only `BackupStepsProviderInterface` ships in this OSS adapter, and it is `@internal`: not a supported contract. The adapter does not discover implementations nor add their steps to a backup; the host plugin that owns the backup wiring does. The import repository described below lives in a proprietary package downstream of the adapter; it is documented here because it is the reference use of the adapter's backup contract. Names verified against the downstream code on 2026-11-04.
 
 Reference for how backup/restore rehydrates persisted state on Moodle: direct, unvalidated insertion of historical data that deliberately bypasses the normal domain-creation path.
 
@@ -15,7 +15,7 @@ Restoring a course reconstitutes historical state exactly as it existed on the s
 ## Contracts
 
 ```php
-// OSS — middag-io/moodle, Domain\Backup\Contract (@api)
+// OSS — middag-io/moodle, Domain\Backup\Contract (@internal)
 interface BackupStepsProviderInterface {
     public function getBackupSteps(): array;   // backup_step instances
     public function getRestoreSteps(): array;  // restore_step instances
@@ -28,7 +28,7 @@ interface ImportRepositoryInterface {
 }
 ```
 
-A plugin or integration with its own storage participates in backup/restore through `BackupStepsProviderInterface`. Integrations that only use the central persistence need no provider of their own; the central handler covers them. The downstream import contract deliberately does not extend the framework's generic Active Record repository contract.
+A plugin or integration with its own storage participates in backup/restore through `BackupStepsProviderInterface`. Integrations that only use the central persistence need no provider of their own; the central handler covers them. Collecting the providers and adding their steps to the backup is the host plugin's job, not the adapter's. The downstream import contract deliberately does not extend the framework's generic Active Record repository contract.
 
 ## Tables involved
 

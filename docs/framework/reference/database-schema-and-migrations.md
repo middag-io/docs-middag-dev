@@ -18,7 +18,7 @@ It composes three contracts and adds capability reporting:
 | `RecordConnectionInterface` (extends the above) | `insert()`, `update()`, `delete()`, `find()`, `findAll()`, `cursor()` |
 | `ConnectionAdapterInterface` (extends the above) | `supports(Capability)`, `dialect(): SqlDialectInterface` |
 
-`supports()` lets a caller fall back instead of emitting SQL the host rejects. The `Capability` enum:
+`supports()` lets a caller fall back instead of emitting SQL the host rejects. The `Capability` enum is open: a minor release may add a case, and every adapter answers `false` for a case it does not know, so a new case reads as not supported until the adapter opts in. The cases:
 
 | Case | Meaning | Notes from the contract |
 | --- | --- | --- |
@@ -29,6 +29,7 @@ It composes three contracts and adds capability reporting:
 | `Upsert` | Insert-or-update in one statement | — |
 | `SchemaDiff` | Introspect or diff the schema | False where the host owns its schema lifecycle (Moodle XMLDB) |
 | `RowLock` | `SELECT … FOR UPDATE` / `FOR SHARE` | False on SQLite |
+| `AffectedRows` | Writes report the number of rows they affected | When false, a successful `execute()`, `update()` or `delete()` may return 0, and 0 does not mean nothing changed; Moodle's DML does not expose the count |
 
 The OSS implementation is `PdoConnectionAdapter` (`final readonly`, constructed with an open `PDO` and an optional dialect, default `StandardSqlDialect`); it sets `ERRMODE_EXCEPTION` and `FETCH_ASSOC` and reports `Transactions` and `Streaming`. The adapters ship `MoodleConnectionAdapter` and `WpdbConnectionAdapter`.
 

@@ -32,6 +32,6 @@ An adapter plugs a specific host into the kernel by implementing the framework's
 |---|---|---|---|
 | `BootstrapInterface` | Register host services in `configure()`; report `platform()` and `getProjectRoot()` | `MoodleBootstrap` | `WpBootstrap` |
 | `MaintenanceGateInterface` | Report the host as upgrading or in maintenance, so the product skips booting | `MoodleMaintenanceGate` | `WpMaintenanceGate` |
-| `HostComponentContextInterface` | Neutral component identity (`componentName()`, `assetVersion()`, `basePath()`) | `MoodleHostContext`, registered with `HostContext::set()` | `WpComponentContext`, injected per plugin |
+| `HostComponentContextInterface` | Neutral component identity (`componentName()`, `assetVersion()`, `basePath()`) | `MoodleHostContext`, injected; the bootstrap also stores it in the `HostContext` slot, which no library reads | `WpComponentContext`, injected per plugin |
 
 The concrete classes live in `middag-php-moodle` and `middag-php-wordpress`. A standalone app supplies its own `BootstrapInterface` (and can skip the container entirely for a worker; see [Standalone Runtime](./standalone-runtime)).
