@@ -53,7 +53,7 @@ The client sends `X-Inertia-Partial-Component` together with `X-Inertia-Partial-
 
 ## Protocol version 3
 
-Beyond the partial reloads and asset versioning above, the framework ships the full Inertia v3 wire protocol: lazy props (`optional`), deferred props (`defer`), and prop merging (`merge`/`deepMerge`) — implemented in `Http/Inertia/{DeferProp,MergeProp,OptionalProp}.php`.
+Beyond the partial reloads and asset versioning above, the framework implements these parts of the Inertia v3 protocol: lazy props (`optional`), deferred props (`defer`), and prop merging (`merge`/`deepMerge`) — in `Http/Inertia/{DeferProp,MergeProp,OptionalProp}.php`. The page object it emits carries `component`, `props`, `url` and `version`, and, when present, `deferredProps`, `rescuedProps`, `mergeProps`, `deepMergeProps` and `matchPropsOn`. The other page-level keys of `@inertiajs/core` 3.x (`flash`, `encryptHistory`, `clearHistory`, `prependProps`, `scrollProps`, `onceProps` and `sharedProps`) are not emitted; flash messages travel as a shared prop.
 
 ## Known gaps
 

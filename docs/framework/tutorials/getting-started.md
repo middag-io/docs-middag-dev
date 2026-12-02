@@ -31,13 +31,13 @@ final class CourseController extends AbstractController
 }
 ```
 
-The same controller runs standalone, inside Moodle, or inside WordPress, by swapping the adapter.
+The controller code is host-neutral: the adapters of Moodle and WordPress load `#[Route]` attributes into their routes. A standalone app has no attribute loader in the public API: `HttpKernelFactory` takes a ready `RouteCollection`, so you register each route yourself with `new Route(...)` (the [demo application](../reference/demo-standalone/) does).
 
 ## Where it runs
 
 | Target | How |
 |--------|-----|
-| **Standalone** | Implement `BootstrapInterface`, build the container with `ContainerFactory::build()`, and serve through `StandaloneKernel`. |
+| **Standalone** | Implement `BootstrapInterface`, build the container with `ContainerFactory::build()`, and serve through `Http\StandaloneKernel`, the Symfony HttpKernel adapter over a PSR-15 handler. `Runtime\StandaloneRuntime` is the separate worker runtime ([Standalone Runtime](../reference/standalone-runtime)). |
 | **Moodle** | The OSS `middag-io/moodle` adapter (`MoodleBootstrap` plus the bridge contracts). |
 | **WordPress** | The OSS `middag-io/wordpress` adapter. |
 

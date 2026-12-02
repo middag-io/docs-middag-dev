@@ -53,7 +53,7 @@ source:
       - src/Exception/MiddagException.php
       - src/Shared/Util/Arr.php
       - src/Shared/Util/Inflector.php
-      - src/Runtime/StandaloneKernel.php
+      - src/Runtime/StandaloneRuntime.php
 ---
 
 # Principles & Patterns
@@ -183,7 +183,7 @@ constructor:
   to `ContainerFactory`. See [Bootstrap Lifecycle](./bootstrap-lifecycle).
 - `Bus\Retry\RetryPolicyInterface`, implemented by `Bus\Retry\MultiplierRetryPolicy`: it has no
   host dependency, so queue implementations that only agree on the attempt shape can share it. In the
-  framework, `Bus\Command\CommandWorker` and `Runtime\StandaloneKernel` take it.
+  framework, `Bus\Command\CommandWorker` and `Runtime\StandaloneRuntime` take it.
 - `Database\Contract\SqlDialectInterface`: `StandardSqlDialect` (ANSI, a near-passthrough) or
   `MysqlSqlDialect` (MySQL and MariaDB idioms).
 - `Http\Contract\ExceptionRendererInterface`, bound by an adapter to wrap the host layout.

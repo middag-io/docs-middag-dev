@@ -49,7 +49,7 @@ The framework also defines the retry seam, all `@api` under [`Bus/Retry`](https:
 
 `DoctrineTransportFactory` lives in this OSS package because it is thin plumbing with no MIDDAG know-how: it hands Symfony's Doctrine bridge a DBAL connection and the `CommandSerializer` (decision A2, cited in `src/Bus/Transport/DoctrineTransportFactory.php:35`). `doctrine/dbal` and `symfony/doctrine-messenger` are `suggest` dependencies, never `require`; `DoctrineTransportFactory::missingReason()` lets a host degrade with a warning instead of a fatal. On PostgreSQL the factory uses `LISTEN/NOTIFY`; other engines poll at roughly one second. `auto_setup` stays on, so the transport creates its `messenger_messages` table on first use. That table is a pipe, not a job ledger: a row exists only while its message is in flight.
 
-The transport is meant for a standalone PHP host, wired through [`StandaloneKernel`](./standalone-runtime). Under Moodle or WordPress it would open a second database connection, create a table outside `install.xml`/`dbDelta` (invisible to backup, restore and uninstall) and ignore the host's table prefix. The framework cannot know which host it runs on, so refusing the transport on those hosts is the host side's job.
+The transport is meant for a standalone PHP host, wired through [`StandaloneRuntime`](./standalone-runtime). Under Moodle or WordPress it would open a second database connection, create a table outside `install.xml`/`dbDelta` (invisible to backup, restore and uninstall) and ignore the host's table prefix. The framework cannot know which host it runs on, so refusing the transport on those hosts is the host side's job.
 
 ## Boundary of governed jobs
 

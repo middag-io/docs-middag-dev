@@ -55,7 +55,7 @@ $factory->bootModules($modules);
 
 Two things vary outside this shape:
 
-- **Standalone** (no host at all): a minimal `BootstrapInterface` whose `platform()` returns `'standalone'`, with `NullMaintenanceGate` as the gate, serves the HTTP side. A worker process can skip the container and use `StandaloneKernel`, which wires one PDO connection, the bus and a `CommandWorker`; see [Standalone Runtime](../reference/standalone-runtime).
+- **Standalone** (no host at all): a minimal `BootstrapInterface` whose `platform()` returns `'standalone'`, with `NullMaintenanceGate` as the gate, serves the HTTP side. A worker process can skip the container and use `StandaloneRuntime`, which wires one PDO connection, the bus and a `CommandWorker`; see [Standalone Runtime](../reference/standalone-runtime).
 - **Where the adapter triggers this inside the host** differs by platform — a Moodle callback / `setup`, a WordPress `plugins_loaded` / `init` hook — and is the adapter's own responsibility.
 
 ## Layer responsibilities
