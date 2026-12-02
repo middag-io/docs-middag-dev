@@ -31,13 +31,31 @@ final class CourseController extends AbstractController
 }
 ```
 
-The same controller runs standalone, inside Moodle, or inside WordPress, by swapping the adapter.
+The controller code is host-neutral. In a standalone app, `RouteLoader` (`@api`, no host dependency) reads the `#[Route]` attributes into the `RouteCollection` that `HttpKernelFactory` takes:
+
+```php
+use Middag\Framework\Http\HttpKernelFactory;
+use Middag\Framework\Http\Routing\RouteLoader;
+use Symfony\Component\Routing\RouteCollection;
+
+$routes = new RouteCollection();
+$loader = new RouteLoader();
+
+// One controller at a time...
+$loader->loadRoutes($routes, $container, CourseController::class);
+// ...or every controller with a #[Route] under some directories.
+$loader->discoverRoutes($routes, $container, [__DIR__ . '/src/Controller']);
+
+$kernel = (new HttpKernelFactory())->create($container, $routes);
+```
+
+Registering each route by hand with `new Route(...)` is the alternative; the [demo application](../reference/demo-standalone/) does that. The WordPress adapter's router runs the same loader for its controllers.
 
 ## Where it runs
 
 | Target | How |
 |--------|-----|
-| **Standalone** | Implement `BootstrapInterface`, build the container with `ContainerFactory::build()`, and serve through `StandaloneKernel`. |
+| **Standalone** | Implement `BootstrapInterface`, build the container with `ContainerFactory::build()`, and serve through `Http\StandaloneKernel`, the Symfony HttpKernel adapter over a PSR-15 handler. `Runtime\StandaloneRuntime` is the separate worker runtime ([Standalone Runtime](../reference/standalone-runtime)). |
 | **Moodle** | The OSS `middag-io/moodle` adapter (`MoodleBootstrap` plus the bridge contracts). |
 | **WordPress** | The OSS `middag-io/wordpress` adapter. |
 

@@ -21,8 +21,9 @@ Developers of a WordPress plugin built on `middag-io/framework`, and developers 
 | Package             | `middag-io/wordpress` ([middag-php-wordpress](https://github.com/middag-io/middag-php-wordpress)), Apache-2.0 |
 | PHP                 | `^8.3`: 8.3, 8.4, 8.5 and 8.6, within the PHP versions the WordPress version supports; with the `json` extension   |
 | Symfony             | `^7.4 \|\| ^8.1` for every Symfony component it requires (contracts and polyfills keep their own ranges)       |
-| Sibling libraries   | `middag-io/framework`, `^2.N` on `2.x` (`^2.0.0-rc.1` while `2.0.0` is in release candidate); `middag-io/ui` comes with the framework |
-| WordPress           | 7.0 and 7.1 (the latest major and the previous one); the CI runs the integration suite on each                |
+| Sibling libraries   | `middag-io/framework`, `^2.N` on `2.x`; `middag-io/ui` comes with the framework |
+| WordPress           | 7.0 and 7.1: the latest major and the previous one. The previous major leaves 6 months after the new major ships; a courtesy backport from WordPress does not extend that. The CI runs the integration suite on each |
+| Database            | MySQL 8.0 and 8.4, MariaDB 10.11 and 11.4 (the LTS series of each); the CI runs the integration suite on each |
 
 ```bash
 composer require middag-io/wordpress
@@ -30,11 +31,13 @@ composer require middag-io/wordpress
 
 The platform rules behind these values are in [Platform](/libraries/reference/platform) and [Versioning and compatibility](/libraries/reference/versioning-and-compatibility#compatibility-matrix), which also states when a WordPress major leaves the range. Wiring the adapter into a plugin is in [Configuration & Identity](./configuration).
 
+**One copy of the library per PHP process.** Every plugin on a site loads the same `middag-io/wordpress` classes, and PHP keeps the copy of the first autoloader that resolves them. The version that loads first serves every plugin on the site, so each plugin must accept the loaded version. The [boot diagnostics](#boot-diagnostics) report shows the file each package's entry class was loaded from.
+
 ## Public surface
 
 - Support covers the types tagged `@api` only. Anything untagged, or tagged `@internal`, may change in any release. A type in `src/` with neither tag counts as `@internal`.
 - [`API-STABILITY.md`](https://github.com/middag-io/middag-php-wordpress/blob/main/API-STABILITY.md) in the repository lists the public surface and points to [Versioning and compatibility](/libraries/reference/versioning-and-compatibility#supported-surface) for the support rules.
-- The `@api` surface is what a consumer plugin codes against: the REST controller base and the `Http\Contract` interfaces, the `Domain\Post` and `Domain\User` repositories and meta helpers, the `Domain\Taxonomy`, `Domain\Media`, `Domain\Comment` and `Domain\WooCommerce` value objects, the adapter exceptions, the `Persistence` query builder, the `Settings` and `Definition` builders, the `@api` [Support layer](#support-layer) classes, the mail helpers, the cron registrar, the hook registrar with `Hook\Contract\HookInterface`, the plugin-lifecycle registrar, and the [boot diagnostics](#boot-diagnostics).
+- The `@api` surface is what a consumer plugin codes against: the REST controller base and the `Http\Contract` interfaces, the `Domain\Post` and `Domain\User` repositories and meta helpers, the DTOs `Domain\Taxonomy\TaxonomyDto`, `Domain\Taxonomy\TermDto`, `Domain\Media\MediaAttachmentDto` and `Domain\Comment\CommentDto`, the `Domain\WooCommerce\WooCommerceAvailability` probe and the `Security\Enum\WooCommerceCapability` enum, the adapter exceptions, the `Persistence\PostQueryBuilder`, the `Settings` and `Definition` builders, the `@api` [Support layer](#support-layer) classes, the mail helpers, the cron registrar, the hook registrar with `Hook\Contract\HookInterface`, the plugin-lifecycle registrar, and the [boot diagnostics](#boot-diagnostics).
 - The composition-root concretes are `@api` too, because the consumer names them when it wires its container: `Database\WpdbConnectionAdapter`, `Database\WpdbSqlDialect`, `Config\WpConfigResolver`, `Bus\WpUserContext` and `Persistence\Query\WpdbConditionCompiler`, with the host-context, event-bridge and component-name seams. Type-hint the framework contract in your own code; name the concrete only to wire it. The concretes a consumer never names (`Translation\WpTranslator`, `Runtime\WpMaintenanceGate`, `Runtime\WpBootstrap`) are `@internal`.
 - To depend on an `@internal` type, open an issue to have it promoted to `@api`; promotion is an additive change for a MINOR.
 - In progress: the generated reference of the `@api` surface is not published yet ([Documentation publication](/libraries/reference/publication#generated-api-reference)).
@@ -104,7 +107,7 @@ Where WordPress already has the mechanism a port describes, the adapter maps the
 | `SanitizeSupport` | `sanitize_text_field`, `sanitize_key`, `sanitize_email`, `sanitize_textarea_field`, `wp_kses_post` | `@internal` |
 | `SecuritySupport` | nonce functions | `@internal` |
 | `SettingsSupport` | Settings API | `@internal` |
-| `ShortcodeSupport` | Shortcode API | `@api` |
+| `ShortcodeSupport` | Shortcode API; the output of a registered shortcode is filtered with `wp_kses_post()` unless the handler carries the framework `#[TrustedOutput]` attribute | `@api` |
 | `TransientSupport` | Transients API | `@api` |
 | `UploadSupport` | `wp_upload_dir()` | `@api` |
 | `UserSupport` | `get_current_user_id`, `current_user_can`, `user_can`, `wp_get_current_user` | `@internal` |
@@ -123,7 +126,7 @@ Locking, retries beyond the driver's own and job governance are not part of the 
 WooCommerce is optional and never a Composer dependency.
 
 - `Domain/WooCommerce/WooCommerceAvailability::isAvailable()` probes at runtime (`class_exists('WooCommerce')` or `function_exists('WC')`).
-- `Domain/WooCommerce/OrderReference` and `ProductReference` are lightweight read-only references that do not need WooCommerce loaded.
+- `Domain/WooCommerce/OrderReference` and `ProductReference` are lightweight read-only references that do not need WooCommerce loaded. They are `@internal`: they are outside the support promise.
 - `Security/Enum/WooCommerceCapability` lists the native WooCommerce capability strings next to `WpCapability`. Referencing a case never needs WooCommerce; granting one only matters once its roles (for example `shop_manager`) exist.
 - Action Scheduler, which WooCommerce bundles, is the preferred async job driver when present (see above).
 
@@ -143,10 +146,10 @@ Payments, webhooks and store integrations are not in this adapter.
 | `Returning` | no | MySQL has no `RETURNING` |
 | `Upsert` | yes | `INSERT ... ON DUPLICATE KEY UPDATE` |
 | `SchemaDiff` | no | WordPress owns its schema through `dbDelta()` |
-| `RowLock` | yes | InnoDB `SELECT ... FOR UPDATE` / `FOR SHARE` |
+| `RowLock` | yes | InnoDB `SELECT ... FOR UPDATE` / `LOCK IN SHARE MODE` (the shared lock MySQL 8.0, 8.4 and MariaDB all accept) |
 
 - **Schema.** The adapter ships no DDL adapter: WordPress owns its schema lifecycle through `dbDelta()`. `Persistence/VersionTracker` stores a schema version per library in a `wp_options` row written with `autoload = false`.
-- **Native content.** `Domain/Post/PostRepository`, `PostMetaRepository`, `Domain/User/UserRepository` and `UserMeta` cover `wp_posts`, `wp_postmeta` and users; `Persistence/QueryBuilder` builds `WP_Query`-backed reads over `wp_posts`.
+- **Native content.** `Domain/Post/PostRepository`, `PostMetaRepository`, `Domain/User/UserRepository` and `UserMeta` cover `wp_posts`, `wp_postmeta` and users; `Persistence/PostQueryBuilder` builds `WP_Query`-backed reads over `wp_posts`.
 
 ## Boot diagnostics
 
