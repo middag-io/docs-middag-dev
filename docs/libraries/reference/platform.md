@@ -15,7 +15,7 @@ Every library declares the same values. The Symfony row applies only to a librar
 | PHP requirement                  | `^8.3`                                             | `composer.json` `require.php`                  |
 | Platform pin                     | `8.3.0`                                            | `composer.json` `config.platform.php`          |
 | Symfony packages                 | `^7.4 \|\| ^8.1`                                   | every Symfony component (`symfony/*` on the 7.x/8.x release line) in `require` and `require-dev`, in a library that has one |
-| Sibling libraries                | `^2.N`, the lowest MINOR it needs (`^2.0.0-rc.1` during the `2.0.0` release candidates) | `require` / `require-dev`                      |
+| Sibling libraries                | `^2.N`, the lowest MINOR it needs (`^2.0.0-rc.1` during the `2.0.0` release candidates; `demo-standalone` requires the `1.x` lines until it joins the family at `2.0.0`) | `require` / `require-dev`                      |
 | Rector target                    | `LevelSetList::UP_TO_PHP_83`                       | `rector.php`                                   |
 | PHPStan PHP version              | `80300`                                            | `phpVersion` in the PHPStan config             |
 | CI PHP versions                  | 8.3, 8.4, 8.5 and 8.6                              | the library CI workflow                        |
