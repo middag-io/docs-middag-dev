@@ -4,7 +4,7 @@ title: 'Platform'
 
 # Platform
 
-The platform every library of the open-source MIDDAG PHP family declares, when its PHP floor rises, and how CI proves it. This page states every platform rule a consumer of the libraries relies on. Related: [Versioning and compatibility](./versioning-and-compatibility), [Guards](./guards).
+The platform every library of the open-source MIDDAG PHP family declares, when its PHP floor rises, and how CI proves it. This page states every platform rule a consumer of the libraries relies on. The family policy itself (versions, releases, windows and compatibility) has one normative copy, [Versioning and compatibility](./versioning-and-compatibility), which each library links to instead of repeating it. Related: [Versioning and compatibility](./versioning-and-compatibility), [Guards](./guards).
 
 ## Declared platform
 
@@ -15,7 +15,7 @@ Every library declares the same values. The Symfony row applies only to a librar
 | PHP requirement                  | `^8.3`                                             | `composer.json` `require.php`                  |
 | Platform pin                     | `8.3.0`                                            | `composer.json` `config.platform.php`          |
 | Symfony packages                 | `^7.4 \|\| ^8.1`                                   | every Symfony component (`symfony/*` on the 7.x/8.x release line) in `require` and `require-dev`, in a library that has one |
-| Sibling libraries                | the family MAJOR (`^2.0` on `2.x`)                 | `require` / `require-dev`                      |
+| Sibling libraries                | `^2.N`, the lowest MINOR it needs (`^2.0.0-rc.1` during the `2.0.0` release candidates; `demo-standalone` requires the `1.x` lines until it joins the family at `2.0.0`) | `require` / `require-dev`                      |
 | Rector target                    | `LevelSetList::UP_TO_PHP_83`                       | `rector.php`                                   |
 | PHPStan PHP version              | `80300`                                            | `phpVersion` in the PHPStan config             |
 | CI PHP versions                  | 8.3, 8.4, 8.5 and 8.6                              | the library CI workflow                        |
@@ -33,6 +33,7 @@ Rules:
 - A platform floor (the lowest PHP version or the lowest Symfony line) rises only in a MAJOR. Support for a new PHP version or a new Symfony LTS line is added in a MINOR, once CI runs it.
 - The next MAJOR (`3.0`) raises the Symfony floor to the next Symfony LTS line once it is released, and drops the PHP versions that no longer receive security support.
 - A newly required PHP extension counts as a floor change, because the host must install it.
+- Any other dependency floor (the lowest version a library accepts of a dependency, sibling libraries included) rises only in a MINOR of that library, never in a PATCH.
 - A floor rises in a family MAJOR, in every library at once; no library goes alone. The PHP requirement, the platform pin, the Rector and PHPStan targets and the CI PHP versions change together in that release.
 
 ## CI
@@ -44,7 +45,7 @@ Each library's CI runs these jobs on every pull request and on `main`.
 | Library check        | 8.3, 8.4, 8.5, 8.6 | kept (`8.3.0`)  | Lint, static analysis, code style, Rector dry run, audit and tests                          |
 | `highest`            | 8.4, 8.5, 8.6 | removed         | Installs the highest versions the range allows and runs the tests                           |
 | `lowest`             | 8.3           | removed         | Installs the lowest versions the range allows and runs the tests; in a library with Symfony components it asserts that they resolve to 7.x (`ui` has no such job) |
-| Version check        | —             | —               | `php-version-family-check`: reads the pull request title and commits against the release variable of the family and fails a commit type the open release does not allow. See [Versioning and compatibility](./versioning-and-compatibility) for the policy and the `CONTRIBUTING.md` of each library for the check status |
+| Version check        | —             | —               | `php-version-family-check`: reads the pull request title and commits against the release window of the library's repository (the repository variable `PHP_LIBS_OPEN_RELEASE`) and fails a commit type the window does not allow. See [Releases](./versioning-and-compatibility#releases) |
 
 The `highest` job:
 
@@ -81,6 +82,10 @@ Rules:
 - The demo follows the library recipe: `^8.3`, pin `8.3.0`, its `composer.lock` regenerated at the pin and its Symfony constraints `^7.4 || ^8.1`. It runs the same Symfony jobs as every library; the lock its Docker image ships resolves Symfony 7.4.
 
 The shared check also owns caching: the Composer cache, and the Rector, PHPStan and PHP-CS-Fixer caches through its `tool-cache-paths` input. A library adds no cache step of its own; it passes the directory its tools write to (for example `.cache`), and any other cache it needs is a change to the shared check.
+
+## Release window
+
+Which commits a library may merge, and when, is set by the release window of its repository: see [Releases](./versioning-and-compatibility#releases).
 
 ## Required checks on `main`
 
