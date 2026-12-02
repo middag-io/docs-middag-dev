@@ -23,7 +23,7 @@ A `PageContract` is built from five layers:
 
 | Layer | Key | Carries |
 | --- | --- | --- |
-| Shell | `shell` | The macro frame of the experience, as a string. `PageBuilder` defaults to `product`. |
+| Shell | `shell` | The macro frame of the experience, as a string. `PageBuilder` defaults to `product`, the default application frame every client registers; the default is part of the wire contract. |
 | Page | `page` (`PageMeta`) | Screen identity: key, title, subtitle, breadcrumbs and global actions. |
 | Layout | `layout.template` | The structural template, as a string. `PageBuilder` defaults to `stack`; `CrudBuilder` uses `stack`, and `split` for `show`. |
 | Regions | `layout.regions` | Named slots, each an ordered list of blocks. `CrudBuilder` uses `content`, and `aside` for `show`. |
@@ -39,7 +39,7 @@ Shell names, layout templates, region names and block types are plain strings in
 
 ### Block hints
 
-`deferred: true` marks a block whose data the client fetches after the first render. `remember: true` marks a block whose local UI state the client restores on back and forward navigation. Both are omitted when false. Their docblocks describe them in terms of the first-party client's transport (Inertia deferred props and `useRemember`); whether they stay renderer-neutral is an open question in UI-002.
+`deferred: true` marks a block whose data the client fetches after the first render. `remember: true` marks a block whose local UI state the client restores on back and forward navigation. Both are omitted when false and are renderer-neutral hints: a client that does not support one renders the block as usual. The first-party client reads the lazy-loading keys from `meta`: `meta.lazyProp` names the page prop that carries the block's data, `meta.whenVisible` fetches it when the block scrolls into view, and `meta.buffer` sets how many pixels before the viewport the fetch starts.
 
 ## Tables and forms
 
@@ -61,13 +61,15 @@ A `dense_table` block carries a table definition plus the current page of rows. 
 
 ### Forms
 
-A `form_panel` block carries `action`, a lowercase `method`, a `schema` (a list of form schema nodes), `values`, `errors` and `meta`; `BlockBuilder::formPanel()` defaults `errors` to an empty object and `meta.validation` to `both`, and adds `steps` and `multiStep` for a multi-step form. Each `schema` entry is a [`FormSchemaNodeInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/Contract/FormSchemaNodeInterface.php) value object (`FormFieldNode`, `FormGroupNode`, `FormSectionNode`, `FormHeaderNode`), serialized by the builder; a loose array raises a `TypeError` (since 1.12.0). A file field's value is a [`FileValue`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FileValue.php) (or a list of them), on the wire either a bare URL or an object with `url` and optional `name`, `size`, `type`, `id` and `uploadToken`. `uploadToken` is a string: an opaque reference to a pending upload, issued by the host's upload endpoint and sent back with the form. It is not the file id (`id`). `ui` and the client only carry it; the host adapter maps it to its own storage.
+A `form_panel` block carries `action`, a lowercase `method`, a `schema` (a list of form schema nodes), `values`, `errors` and `meta`; `BlockBuilder::formPanel()` defaults `errors` to an empty object and `meta.validation` to `both`, and adds `steps` and `multiStep` for a multi-step form. Multi-step forms are outside the support promise: the first-party client does not render `steps` or `multiStep`, and `FormStep` is `@internal`. Each `schema` entry is a [`FormSchemaNodeInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/Contract/FormSchemaNodeInterface.php) value object (`FormFieldNode`, `FormGroupNode`, `FormSectionNode`, `FormHeaderNode`), serialized by the builder; a loose array raises a `TypeError` (since 1.12.0). A file field's value is a [`FileValue`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FileValue.php) (or a list of them), on the wire either a bare URL or an object with `url` and optional `name`, `size`, `type`, `id` and `uploadToken`. `uploadToken` is a string: an opaque reference to a pending upload, issued by the host's upload endpoint and sent back with the form. It is not the file id (`id`). `ui` and the client only carry it; the host adapter maps it to its own storage.
 
 A pending file upload travels as [`FileValue`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FileValue.php): its `uploadToken` is a **string** that the host's upload endpoint issues and the adapter maps to its own storage. It is never a numeric host id.
 
 The form DSL itself lives in the framework. A host renderer that cannot consume the JSON implements [`FormRendererInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/Contract/FormRendererInterface.php), which returns a `RendererOutput` for one `RenderTarget`; those renderers live in the framework and the host adapters, not in this package.
 
 ## Fragments and mutation results
+
+These shapes are provisional: `Fragment`, `RegionUpdate`, `ActionResult`, `FragmentKind` and `RegionUpdateMode` have no reader in a first-party client yet, so they are outside the support promise and may change or be removed in any release, including a MINOR. Their `$defs` start with `Provisional:`, and the PHP types are `@internal`. See [Provisional wire shapes](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#provisional-wire-shapes).
 
 [`FragmentKind`](https://github.com/middag-io/middag-php-ui/blob/main/src/Shared/Enum/FragmentKind.php) tells the client how to route a fragment: `block`, `region`, `table`, `form`, `detail`, `inspector`, `notifications` or `custom`. A `custom` fragment also carries `customType`, so a host can ship its own payload kind without widening the enum. A `notifications` fragment has no payload. Fragments reuse the page value objects; they introduce no new data shapes.
 
@@ -94,6 +96,10 @@ The contract carries authorization and translation as data and never resolves th
 - **Translation.** [`Translatable`](https://github.com/middag-io/middag-php-ui/blob/main/src/Shared/ValueObject/Translatable.php) serializes a `key`, a host i18n `domain` and optional `params`. The client resolves it with the host's i18n tool. Entity data stays a plain string; the client tells the two apart by type (object to resolve, string to print).
 
 Navigation is built through [`NavigationRegistryInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Navigation/Contract/NavigationRegistryInterface.php): modules register groups, sections and items during boot, and the registry filters by capability and serializes the tree for the client. Hosts register against the registry instead of exposing their own navigation callbacks. Since 1.13.0, `build()` returns a [`NavigationTree`](#navigation-tree) value object instead of an array. See [Navigation registry](#navigation-registry) for what each registration takes.
+
+## Page props
+
+`schema/page-props.json` publishes the props of a page response, root `PageProps`, as `PageBuilder::toProps()` and `CrudBuilder::toProps()` return them: `contract` (required, the `PageContract`), plus `overlay`, `help`, `inspector` and `editablePanel`. `overlay` and `editablePanel` are rendered by the open-source client; `help` and `inspector` are the open layer that carries data to a commercial client. The root is open, so a host can merge its own props into the same object; the typed slots stay strict.
 
 ## Shared props
 
@@ -171,13 +177,16 @@ Since 1.13.0, an empty map goes on the wire as a JSON object `{}`, never as an e
 
 ## Published schemas
 
-The PHP value objects are the source of truth. Each wire value object and enum declares a hand-authored `jsonSchema()` next to its `jsonSerialize()`. [`SchemaRegistry`](https://github.com/middag-io/middag-php-ui/blob/main/src/Schema/SchemaRegistry.php) (`@internal`) bundles them into three JSON Schema draft 2020-12 files under [`schema/`](https://github.com/middag-io/middag-php-ui/tree/main/schema):
+The PHP value objects are the source of truth. Each wire value object and enum declares a hand-authored `jsonSchema()` next to its `jsonSerialize()`. [`SchemaRegistry`](https://github.com/middag-io/middag-php-ui/blob/main/src/Schema/SchemaRegistry.php) (`@internal`) bundles them into four JSON Schema draft 2020-12 files under [`schema/`](https://github.com/middag-io/middag-php-ui/tree/main/schema):
 
 | File | Root | `$id` |
 | --- | --- | --- |
-| `page-contract.json` | `PageContract` | `https://ui-docs.middag.io/schemas/page-contract.json` |
-| `fragment.json` | `Fragment` | `https://ui-docs.middag.io/schemas/fragment.json` |
-| `shared-props.json` | `SharedProps` | `https://ui-docs.middag.io/schemas/shared-props.json` |
+| `page-contract.json` | `PageContract` | `https://ui-docs.middag.io/schemas/ui/2/page-contract.json` |
+| `page-props.json` | `PageProps` | `https://ui-docs.middag.io/schemas/ui/2/page-props.json` |
+| `shared-props.json` | `SharedProps` | `https://ui-docs.middag.io/schemas/ui/2/shared-props.json` |
+| `fragment.json` (provisional) | `Fragment` | `https://ui-docs.middag.io/schemas/ui/2/fragment.json` |
+
+The MAJOR version is in the path, so a later MAJOR never reuses the URL of an earlier one.
 
 Each bundle declares `x-contract-version` (the envelope `VERSION`), a `$ref` to its root and every type under `$defs`. `@middag-io/ui-contracts` ships the TypeScript types and zod schemas that `@middag-io/ui-contracts-codegen` generates from these files.
 
@@ -211,6 +220,26 @@ Whether an enum can grow in a MINOR depends on what the client does with a value
 | Open | `ActionIntent`, `NotificationLevel`, `ThemeMode`, `ValueFormat`, `ColumnVariant`, `FilterType`, `ChartType`, `FormComponent`, `FieldType` | Reaches the renderer, which falls back to a safe default | MINOR | MAJOR |
 
 On the client, `@middag-io/ui-contracts` keeps the control enums strict and lets an unknown value of an open enum through to the renderer, typed as a plain string. The `@middag-io/react` renderer shows an action with an unknown `ActionIntent` in the destructive (danger) style.
+
+## What the Community client renders
+
+The open-source React client (`@middag-io/react`) reads most of the wire. A test in its repository fails when a key of the published schemas is neither read nor listed as ignored. These are the keys it does not render today, with the reason:
+
+| Key | Reason |
+| --- | --- |
+| `Fragment`, `RegionUpdate`, `ActionResult` (provisional shapes) | No reader yet; see [Fragments and mutation results](#fragments-and-mutation-results). |
+| `FormPanelBlockData.steps`, `multiStep`, `FormStep.help` | Multi-step forms are not rendered. |
+| `PageContract.help`, `PageContract.inspector`, `PageProps.help`, `PageProps.inspector` | Rendered by the commercial client only. |
+| `PageProps.editablePanel` | The page-level editable panel config is not rendered by the Community client. |
+| `PageContract.version` | The client validates the shape and does not branch on the version. |
+| `BlockDescriptor.deferred` | The client reads `meta.lazyProp`, not the flag. |
+| `NavigationNode.drilldown` | A hint for the client shell; the Community shells do not read it. |
+| `TableDisplayOptions.selectable`, `sortColumn`, `sortDirection`; `Column.formatOptions`; `Pagination.lastPage` | Table display options and format options are not read; the last page is derived from the total and the page size. |
+| `ActivityTimelineBlockData.limit` | The client renders every entry it receives. |
+| `StatusStripBlockData.tone` | Not read. |
+| `Identity.roles` | The client reads capabilities, not roles. |
+
+`PageContract.notifications` is rendered: each entry becomes a toast, the same toast as a flash message.
 
 ## What the contract does not cover
 
