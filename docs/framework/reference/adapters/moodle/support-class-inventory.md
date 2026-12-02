@@ -52,7 +52,7 @@ Consequence: importing `Middag\Moodle\Support\*` directly is not an anti-pattern
 
 | Path              | Mechanism                                                                                                                 | When                                                              |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| DI (preferred)    | `Security\Contract\AuthenticationInterface`, `AuthorizerInterface`, `CapabilityInterface` (implemented by `Security\Authentication`, `Authorizer`, `Capability`) | Controllers, services, extensions: anywhere DI is available       |
+| DI (preferred)    | `Security\Contract\AuthenticationInterface`, `AuthorizerInterface`, `CapabilityInterface` (implemented by the `final` `Security\Authentication`, `Authorizer`, `MoodleCapabilityChecker`; `AuthenticationInterface::requireLogin()` takes a third parameter, `bool $preventRedirect = false`) | Controllers, services, extensions: anywhere DI is available       |
 | Static (fallback) | `AuthSupport::requireLogin()`, `CapabilitySupport::has()`, …                                                              | Procedural contexts only: `lib.php`, navigation callbacks, install and upgrade |
 
 ## Anti-patterns

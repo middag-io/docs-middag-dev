@@ -123,7 +123,7 @@ A handful of cross-cutting decisions are treated as settled for the whole ecosys
 - **`ExtensionInterface` narrowed to `ModuleInterface`** (`Kernel/Module/`). The richer MIDDAG Extension concept and its loaders are core; adapters only ever know the bare `ModuleInterface` (OSS).
 - **The QueryBuilder is immutable**; execution belongs to the adapter, via `ConnectionAdapterInterface`.
 - **Async convergence is one sync bus + async via Messenger + routing.** Signal/outbox stays core.
-- **Neutral host identity via `HostComponentContextInterface`** (`componentName`/`assetVersion`/`basePath`), registered once at boot in the `HostContext` composition-root registry (`set()`/`get()`, with `get()` returning null when unset) so static adapter helpers outside the DI graph still degrade gracefully. This is distinct from `ComponentNameResolverInterface` (boot-failure classification) — the two overlap only on the component identifier.
+- **Neutral host identity via `HostComponentContextInterface`** (`componentName`/`assetVersion`/`basePath`), received by injection. The bootstrap also stores it in the `HostContext` slot (`set()`/`get()`, with `get()` returning null when unset), which no library reads; the slot only serves host code that has no container at hand. This is distinct from `ComponentNameResolverInterface` (boot-failure classification) — the two overlap only on the component identifier.
 
 ## Known OSS boundaries — seams, not bugs
 
