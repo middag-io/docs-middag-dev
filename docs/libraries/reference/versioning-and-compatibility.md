@@ -8,7 +8,9 @@ The version family of the open-source MIDDAG PHP libraries: its members, its lif
 
 ## The family
 
-The open-source `middag-php-*` libraries form one version family. They live in separate repositories and share only the MAJOR version; MINOR and PATCH releases are per library. This page is the single normative copy of the family policy: `API-STABILITY.md`, `CONTRIBUTING.md` and `AGENTS.md` of each library summarize it and link here.
+The open-source `middag-php-*` libraries form one version family. "MIDDAG Framework" is the name of this open-source family: the five libraries below, and nothing else. What is open source and what is not is stated in [Open source and MIDDAG](/framework/explanation/overview#open-source-and-middag).
+
+The libraries live in separate repositories and share only the MAJOR version; MINOR and PATCH releases are per library ([Releases](#releases)). This page is the single normative copy of the family policy: `API-STABILITY.md`, `CONTRIBUTING.md` and `AGENTS.md` of each library summarize it and link here.
 
 | Library                      | Package                     | License     | Kind     |
 | ---------------------------- | --------------------------- | ----------- | -------- |
@@ -34,12 +36,31 @@ From `2.0.0`:
 
 | Part     | May carry                                                                                                       |
 | -------- | --------------------------------------------------------------------------------------------------------------- |
-| PATCH    | Fixes only, per library                                                                                         |
-| MINOR    | Additive `@api` changes and new ranges, per library; never a break                                             |
+| PATCH    | Fixes only, per library; never raises a dependency floor                                                        |
+| MINOR    | Additive `@api` changes, new ranges and raised dependency floors, per library; never a break                   |
 | MAJOR    | Breaking `@api` changes, released as a family MAJOR and following [Deprecation](#deprecation); the only part that raises a platform floor (PHP or Symfony line) |
 | Previous | The last MINOR of the previous MAJOR receives critical and high severity security fixes only, from an `N.x` branch opened at the cut, for 6 months or until the end of life of the PHP or host version that motivated the new MAJOR, whichever comes first; the pre-stable line has none |
 
 Fixes go to the latest MINOR of the current MAJOR, as PATCH releases. Support for a new PHP version or a new Symfony line arrives in a MINOR. The host range (Moodle, WordPress) belongs to the adapter: adding a host version, or dropping one whose upstream support has ended, is not a break ([Compatibility matrix](#compatibility-matrix)).
+
+### Releases
+
+Each library runs release-please on its own `main` and computes its own version from its commit types. The libraries are never released in lockstep, except for a MAJOR.
+
+- **Up to `2.0.0`.** Each library cuts `2.0.0-rc.N` release candidates with prerelease versioning. Its `2.0.0` is a `Release-As: 2.0.0` commit on its `main`, and the five libraries ship `2.0.0` as one block. The commit that cuts `2.0.0` also switches the release-please `versioning` of that library to `always-bump-patch`.
+- **PATCH.** A `fix:` cuts a PATCH of that library. It needs no window.
+- **MINOR, per library.** A `feat:` merges only while the release window of that library's repository is `2.N`. The library releases that MINOR with a `Release-As: 2.N.0` commit on its `main`. A library cuts a MINOR when it has something to release; no library ships a version with no change only to follow the others.
+- **MAJOR, shared.** A breaking change (`!` or a `BREAKING CHANGE:` footer) merges only while the window is `X.0`, and the MAJOR is a coordinated `Release-As: X.0.0` commit in every library of the family.
+
+The window is the **repository** variable `PHP_LIBS_OPEN_RELEASE`, set only in the repository being cut and never on the organization: empty when closed, `2.N` for the next MINOR of that library, `X.0` for a MAJOR. The coordination of the library releases at MIDDAG opens the window of a repository for its cut and clears it right after; no workflow writes it. The required check `php-version-family-check` reads the pull request title and its commits against the window:
+
+| Window          | Accepts                                                     | Fails                                      |
+| --------------- | ----------------------------------------------------------- | ------------------------------------------ |
+| empty (closed)  | `fix:` and the types that cut no release                    | `feat:`, `!` and `BREAKING CHANGE:`        |
+| `2.N`           | the above and `feat:`                                       | `!` and `BREAKING CHANGE:`                 |
+| `X.0`           | the above, `!` and `BREAKING CHANGE:`                       | nothing                                    |
+
+A pull request that waits for its window stays open and is kept current by merging `main` into it, never by rebase or force-push, so `main` stays the only integration branch.
 
 ### Deprecation
 
@@ -53,6 +74,13 @@ The libraries and the products that consume them have separate lifecycles and se
 - A product (`moodle-local_middag`, `wp-plugin-middag`, `wp-plugin-middag-account`) follows its own versioning scheme and its own support policy. A product release states the library range it is built on; it never extends the library support promise, and a library release never extends a product support promise.
 - A product may support a narrower range than the libraries (for example, the PHP versions its host supports). It never supports a wider one.
 - Which library MAJOR a product adopts, and when, is part of that product's release notes, not of this page.
+
+## Maintenance
+
+- The libraries of the family are maintained by MIDDAG for its own products. The roadmap follows what those products need.
+- Issues and pull requests from outside MIDDAG are welcome and are handled on a best-effort basis: there is no response time and no commitment to accept a change.
+- Security follows the `SECURITY.md` of each library: report a vulnerability privately, never in a public issue.
+- Contacts: [opensource@middag.io](mailto:opensource@middag.io) for the project and its code of conduct, [security@middag.io](mailto:security@middag.io) for vulnerabilities.
 
 ## Supported surface
 
@@ -72,20 +100,21 @@ Each MAJOR of the family publishes one matrix. The matrix is the support floor a
 
 ### `2.x`
 
-Every value below comes from the libraries' own `main`; the last column names the file that holds it, in each library repository. The matrix lists a value a library declares or tests, and a library never supports more than its `composer.json` allows.
+Every value below comes from the libraries' own `main`; the last column names the file that holds it, and [Sources](#sources) links that file in each library repository. The matrix lists a value a library declares or tests, and a library never supports more than its `composer.json` allows.
 
-| Dimension                         | Range                                                                                     | Source                                                                  |
-| --------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| PHP                               | `^8.3`: 8.3, 8.4, 8.5 and 8.6                                                             | `composer.json` (`require.php`); `.github/workflows/ci.yml` (PHP matrix) |
-| Symfony                           | `^7.4 \|\| ^8.1`, tested on 7.4 (lowest) and 8.x (highest)                                 | `composer.json` (`symfony/*`); `ci.yml` (`highest` and `lowest` jobs)    |
-| Sibling libraries                 | `^2.N` (each library requires its siblings at the lowest MINOR it needs)                  | `composer.json` (`middag-io/*`)                                         |
-| Moodle (`middag-io/moodle`)       | 4.5 (PHP 8.3), 5.1, 5.2 and 5.3 (PHP 8.4; PHP 8.3 expected, not installed in CI)          | `README.md` (Requirements); `ci.yml` (`stan-matrix`); `engines.yml`      |
-| WordPress (`middag-io/wordpress`) | 7.0 and 7.1 (the latest major and the previous one), on the PHP versions each one supports | `README.md` (Requirements); `ci.yml` (`wordpress-matrix`, `wordpress-integration`) |
-| Database engines (`middag-io/moodle`) | PostgreSQL, MySQL and MariaDB, as supported by the Moodle version in range             | `README.md`; `engines.yml`                                              |
+| Dimension                             | Range                                                                                                  | Source                                                                                     |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| PHP                                   | `^8.3`: 8.3, 8.4, 8.5 and 8.6, with the platform pinned to `8.3.0`                                     | `composer.json` (`require.php`, `config.platform.php`); `ci.yml` (PHP matrix)              |
+| Symfony                               | `^7.4 \|\| ^8.1`, tested on 7.4 (`locked` and `lowest`, PHP 8.3) and 8.x (`highest`, PHP 8.4 to 8.6)   | `composer.json` (`symfony/*`); `ci.yml` (`highest` and `lowest` jobs)                      |
+| Lowest dependency versions            | tested on PHP 8.3 in `framework`, `moodle`, `wordpress` and `demo-standalone`; `ui`, with no runtime dependency, runs no `lowest` job | `ci.yml` (`lowest` job)                                                                    |
+| Sibling libraries                     | `^2.N` (each library requires its siblings at the lowest MINOR it needs)                               | `composer.json` (`middag-io/*`)                                                            |
+| Moodle (`middag-io/moodle`)           | 4.5, 5.1, 5.2 and 5.3 ([Moodle versions](#moodle-versions))                                            | `ci.yml` (`stan-matrix`); `engines.yml`                                                    |
+| WordPress (`middag-io/wordpress`)     | 7.0 and 7.1 (the latest major and the previous one), on the PHP versions each one supports             | `ci.yml` (`wordpress-matrix`, `wordpress-integration`)                                     |
+| Database engines (`middag-io/moodle`) | PostgreSQL, MySQL and MariaDB, as supported by the Moodle version in range                             | `engines.yml`                                                                              |
 
-While `2.0.0` is in release candidate, the sibling requirement in the `composer.json` of `framework`, `moodle` and `wordpress` is `^2.0.0-rc.1`; it becomes `^2.0` at the stable release. `demo-standalone` still requires the `1.x` lines until it joins the family at `2.0.0`.
+While `2.0.0` is in release candidate, the sibling requirement in the `composer.json` of `framework` (`middag-io/ui`), `moodle` (`middag-io/framework`, `middag-io/ui`) and `wordpress` (`middag-io/framework`) is `^2.0.0-rc.1`; it becomes `^2.0` at the stable release. `demo-standalone` still requires the `1.x` lines (`middag-io/framework` `^1.24`, `middag-io/ui` `^1.14`) until it joins the family at `2.0.0`.
 
-The `highest` job proves the newest Symfony 8 minor. A library may also run a job that holds Symfony on the oldest 8.x minor of the range while that minor is supported upstream.
+The `highest` job proves the newest Symfony 8 minor. A library may also run a job that holds Symfony on the oldest 8.x minor of the range while that minor is supported upstream: `framework` and `wordpress` run one on Symfony 8.1.
 
 How the Symfony range resolves per PHP version:
 
@@ -102,9 +131,40 @@ Rules:
 - The host columns bind the adapters only. `middag-io/ui` and `middag-io/framework` run with no host.
 - A Moodle version caps the PHP versions available on that host (Moodle 4.5 runs up to PHP 8.3). The adapter supports the intersection, never more.
 - The supported host versions belong to each adapter. Adding a host version is a MINOR of that adapter. A host version leaves the supported range when its official upstream support ends, unless its host rule below says otherwise; dropping it is not a breaking change and ships in a MINOR.
-- Moodle 5.0 is outside the range: its official upstream support has ended. The adapter's static analysis still runs against the Moodle 5.0 stubs while Moodle 4.5 is in range, as a transition; that run carries no support promise and no fix is owed for 5.0.
+- A Moodle version leaves the range at the end of Moodle's security support for it ([Moodle versions](#moodle-versions)).
+- Moodle 5.0 is outside the range: Moodle's security support for it ended on 2026-10-05. The adapter's static analysis still runs against the Moodle 5.0 stubs while Moodle 4.5 is in range, as a transition; that run carries no support promise and no fix is owed for 5.0.
 - The WordPress adapter supports the latest WordPress major and the previous one: today 7.1 and 7.0. The previous major leaves the range 6 months after the release of the next major ([Releases](https://wordpress.org/download/releases/)). WordPress officially supports only its last major release ([Supported versions](https://wordpress.org/documentation/article/supported-versions/)); the previous major is a MIDDAG grace window, not upstream support. Security fixes that WordPress backports to older branches as a courtesy do not count as support.
 - A platform floor (the lowest PHP version or the lowest Symfony line) rises only in a MAJOR. Support for a new PHP version or a new Symfony LTS line is added in a MINOR, once CI runs it.
 - The next MAJOR (`3.0`) raises the Symfony floor to the next Symfony LTS line once it is released, and drops the PHP versions that no longer receive security support.
 - Each library's CI checks the PHP and Symfony rows above. A host version is checked where [Platform](./platform#recipe-per-library) lists a job for it.
 - The Moodle adapter supports PostgreSQL, MySQL and MariaDB and is proven on all three by its Engines workflow. Its `@api` SQL helpers carry an engine statement. SQL Server and Oracle are outside the range.
+
+#### Symfony support
+
+- Symfony support follows upstream: a Symfony line is supported while Symfony maintains it.
+- The Symfony range does not narrow within `2.x`. A Symfony 8.x minor line that Symfony no longer maintains stays installable from the range, but it is unsupported and CI does not run it; CI proves the newest 8.x minor and, where a library runs that job, the oldest 8.x minor still maintained upstream.
+- Symfony types appear in the signatures of the public surface of the libraries that depend on Symfony, so the Symfony range is part of the compatibility promise: the Symfony versions of a consumer must satisfy it.
+- A dependency floor (the lowest version a library accepts of a dependency, sibling libraries included) rises only in a MINOR, never in a PATCH. A platform floor (the lowest PHP version or the lowest Symfony line) rises only in a MAJOR.
+
+#### Moodle versions
+
+A Moodle version stays in range until Moodle's **security support** for it ends, not its general support. The dates are the "Security support ends" column of Moodle's [Releases](https://moodledev.io/general/releases) page.
+
+| Moodle    | PHP in CI | Supported until | Source                                         |
+| --------- | --------- | --------------- | ---------------------------------------------- |
+| 4.5 (LTS) | 8.3       | 2027-10-04      | `engines.yml` (`v4.5.16`); `ci.yml` (`stan-matrix` `~4.5.0`) |
+| 5.1       | 8.4       | 2027-04-19      | `engines.yml` (`v5.1.9`); `ci.yml` (`stan-matrix` `~5.1.0`)  |
+| 5.2       | 8.4       | 2027-10-04      | `engines.yml` (`v5.2.5`); `ci.yml` (`stan-matrix` `~5.2.0`)  |
+| 5.3 (LTS) | 8.4       | 2029-10-01      | `engines.yml` (`v5.3.1`); `ci.yml` (`stan-matrix` `~5.3.0`)  |
+
+The Engines workflow installs each version on the PHP above; PHP 8.3 is expected to work on Moodle 5.1, 5.2 and 5.3 but is not installed in CI. The static analysis (`stan-matrix`) runs on PHP 8.3 for every version.
+
+#### Sources
+
+| Library                      | Files                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `middag-php-ui`              | [`composer.json`](https://github.com/middag-io/middag-php-ui/blob/main/composer.json), [`ci.yml`](https://github.com/middag-io/middag-php-ui/blob/main/.github/workflows/ci.yml)                                                                                                                                                                                                                           |
+| `middag-php-framework`       | [`composer.json`](https://github.com/middag-io/middag-php-framework/blob/main/composer.json), [`ci.yml`](https://github.com/middag-io/middag-php-framework/blob/main/.github/workflows/ci.yml)                                                                                                                                                                                                             |
+| `middag-php-moodle`          | [`composer.json`](https://github.com/middag-io/middag-php-moodle/blob/main/composer.json), [`ci.yml`](https://github.com/middag-io/middag-php-moodle/blob/main/.github/workflows/ci.yml), [`engines.yml`](https://github.com/middag-io/middag-php-moodle/blob/main/.github/workflows/engines.yml)                                                                                                           |
+| `middag-php-wordpress`       | [`composer.json`](https://github.com/middag-io/middag-php-wordpress/blob/main/composer.json), [`ci.yml`](https://github.com/middag-io/middag-php-wordpress/blob/main/.github/workflows/ci.yml)                                                                                                                                                                                                             |
+| `middag-php-demo-standalone` | [`composer.json`](https://github.com/middag-io/middag-php-demo-standalone/blob/main/composer.json), [`ci.yml`](https://github.com/middag-io/middag-php-demo-standalone/blob/main/.github/workflows/ci.yml)                                                                                                                                                                                                 |
