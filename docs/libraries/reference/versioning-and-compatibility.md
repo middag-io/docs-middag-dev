@@ -45,7 +45,7 @@ Fixes go to the latest MINOR of the current MAJOR, as PATCH releases. Support fo
 
 ### Releases
 
-Each library runs release-please on its own `main` and computes its own version from its commit types. The libraries are never released in lockstep, except for a MAJOR.
+Each library runs release-please on its own `main`. From `2.0.0`, every commit that releases cuts a PATCH of that library, and a MINOR or a MAJOR is cut only by a `Release-As` commit. The libraries are never released in lockstep, except for a MAJOR.
 
 - **Up to `2.0.0`.** Each library cuts `2.0.0-rc.N` release candidates with prerelease versioning. Its `2.0.0` is a `Release-As: 2.0.0` commit on its `main`, and the five libraries ship `2.0.0` as one block. The commit that cuts `2.0.0` also switches the release-please `versioning` of that library to `always-bump-patch`.
 - **PATCH.** A `fix:` cuts a PATCH of that library. It needs no window.
@@ -114,7 +114,7 @@ Every value below comes from the libraries' own `main`; the last column names th
 
 While `2.0.0` is in release candidate, the sibling requirement in the `composer.json` of `framework` (`middag-io/ui`), `moodle` (`middag-io/framework`, `middag-io/ui`) and `wordpress` (`middag-io/framework`) is `^2.0.0-rc.1`; it becomes `^2.0` at the stable release. `demo-standalone` still requires the `1.x` lines (`middag-io/framework` `^1.24`, `middag-io/ui` `^1.14`) until it joins the family at `2.0.0`.
 
-The `highest` job proves the newest Symfony 8 minor. A library may also run a job that holds Symfony on the oldest 8.x minor of the range while that minor is supported upstream: `framework` and `wordpress` run one on Symfony 8.1.
+The `highest` job proves the newest Symfony 8 minor. Every library that depends on Symfony also runs a job that holds Symfony on 8.1, the oldest 8.x minor of the range, until January 2027. Today `framework` and `wordpress` run it; `moodle` and `demo-standalone` add it before `2.0.0`.
 
 How the Symfony range resolves per PHP version:
 
@@ -142,7 +142,7 @@ Rules:
 #### Symfony support
 
 - Symfony support follows upstream: a Symfony line is supported while Symfony maintains it.
-- The Symfony range does not narrow within `2.x`. A Symfony 8.x minor line that Symfony no longer maintains stays installable from the range, but it is unsupported and CI does not run it; CI proves the newest 8.x minor and, where a library runs that job, the oldest 8.x minor still maintained upstream.
+- The Symfony range does not narrow within `2.x`. A Symfony 8.x minor line that Symfony no longer maintains stays installable from the range, but it is unsupported and CI does not run it; CI proves the newest 8.x minor and, until January 2027, Symfony 8.1 in every library that depends on Symfony.
 - Symfony types appear in the signatures of the public surface of the libraries that depend on Symfony, so the Symfony range is part of the compatibility promise: the Symfony versions of a consumer must satisfy it.
 - A dependency floor (the lowest version a library accepts of a dependency, sibling libraries included) rises only in a MINOR, never in a PATCH. A platform floor (the lowest PHP version or the lowest Symfony line) rises only in a MAJOR.
 

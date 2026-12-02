@@ -4,7 +4,7 @@ title: 'Platform'
 
 # Platform
 
-The platform every library of the open-source MIDDAG PHP family declares, when its PHP floor rises, and how CI proves it. This page states every platform rule a consumer of the libraries relies on; together with [Versioning and compatibility](./versioning-and-compatibility) it is the single normative copy of the family policy, which each library links to instead of repeating it. Related: [Versioning and compatibility](./versioning-and-compatibility), [Guards](./guards).
+The platform every library of the open-source MIDDAG PHP family declares, when its PHP floor rises, and how CI proves it. This page states every platform rule a consumer of the libraries relies on. The family policy itself (versions, releases, windows and compatibility) has one normative copy, [Versioning and compatibility](./versioning-and-compatibility), which each library links to instead of repeating it. Related: [Versioning and compatibility](./versioning-and-compatibility), [Guards](./guards).
 
 ## Declared platform
 
@@ -85,13 +85,7 @@ The shared check also owns caching: the Composer cache, and the Rector, PHPStan 
 
 ## Release window
 
-MINOR and PATCH releases are per library; only the MAJOR is shared ([Releases](./versioning-and-compatibility#releases)).
-
-- A `fix:` cuts a PATCH of the library. It needs no window.
-- A `feat:` merges only while the window of the library's repository is `2.N`, the next MINOR of that library. The library releases it with a `Release-As: 2.N.0` commit on its `main`.
-- A breaking change merges only while the window is `X.0`, and the MAJOR is a coordinated `Release-As: X.0.0` commit in every library of the family.
-- The window is a repository variable, never an organization variable. The coordination of the library releases at MIDDAG opens it for a cut and clears it right after; no workflow writes it.
-- From the commit that cuts `2.0.0`, the release-please `versioning` of each library is `always-bump-patch`.
+Which commits a library may merge, and when, is set by the release window of its repository: see [Releases](./versioning-and-compatibility#releases).
 
 ## Required checks on `main`
 
