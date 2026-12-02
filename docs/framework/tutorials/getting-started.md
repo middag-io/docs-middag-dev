@@ -31,7 +31,25 @@ final class CourseController extends AbstractController
 }
 ```
 
-The controller code is host-neutral: the adapters of Moodle and WordPress load `#[Route]` attributes into their routes. A standalone app has no attribute loader in the public API: `HttpKernelFactory` takes a ready `RouteCollection`, so you register each route yourself with `new Route(...)` (the [demo application](../reference/demo-standalone/) does).
+The controller code is host-neutral. In a standalone app, `RouteLoader` (`@api`, no host dependency) reads the `#[Route]` attributes into the `RouteCollection` that `HttpKernelFactory` takes:
+
+```php
+use Middag\Framework\Http\HttpKernelFactory;
+use Middag\Framework\Http\Routing\RouteLoader;
+use Symfony\Component\Routing\RouteCollection;
+
+$routes = new RouteCollection();
+$loader = new RouteLoader();
+
+// One controller at a time...
+$loader->loadRoutes($routes, $container, CourseController::class);
+// ...or every controller with a #[Route] under some directories.
+$loader->discoverRoutes($routes, $container, [__DIR__ . '/src/Controller']);
+
+$kernel = (new HttpKernelFactory())->create($container, $routes);
+```
+
+Registering each route by hand with `new Route(...)` is the alternative; the [demo application](../reference/demo-standalone/) does that. The WordPress adapter's router runs the same loader for its controllers.
 
 ## Where it runs
 

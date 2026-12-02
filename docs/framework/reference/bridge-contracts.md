@@ -9,7 +9,7 @@ The interfaces a host adapter (Moodle, WordPress, or a future host) implements t
 ## Rules every port follows
 
 - **A host enters only through an adapter.** Only adapter packages call host APIs; the framework calls none (enforced by `composer check:portability`, see [Portability gate](#portability-gate)).
-- **Every port has an OSS default or is optional.** The framework runs standalone with no adapter installed; an adapter only overrides a default. The standalone runtime is described in [Standalone Runtime](./standalone-runtime).
+- **Most ports have an OSS default, and the rest are bound by the host.** The framework runs standalone with no adapter installed; an adapter only overrides a default. Seven contracts have no implementation in the framework, listed in [Contracts without an OSS implementation](#contracts-without-an-oss-implementation). The standalone runtime is described in [Standalone Runtime](./standalone-runtime).
 - **The consumer owns the composition root.** The product (or a standalone app) chooses the bootstrap, the adapter and the bindings. The OSS libraries ship no composition root of their own.
 - **No product identity in the libraries.** Component name, asset version and base path reach the adapter at runtime through `HostComponentContextInterface`; defaults are neutral.
 - **Adapters never import proprietary code.** Governed concerns live in proprietary packages downstream, which build on the same ports; an adapter is only ever handed what it must deliver to the host.
@@ -31,14 +31,17 @@ Adapter class names verified against `middag-php-moodle/main@6aae04d` and `midda
 |---|---|---|---|
 | `BootstrapInterface` | `Kernel/Contract/` — a standalone app writes its own | `MoodleBootstrap` | `WpBootstrap` |
 | `ConfigResolverInterface` | `Kernel/Contract/` — `EnvConfigResolver` | `MoodleConfigResolver` | `WpConfigResolver` |
-| `HostComponentContextInterface` | `Kernel/Contract/` — neutral component identity (`componentName`/`assetVersion`/`basePath`); optional process-wide slot `Kernel/HostContext` | `MoodleHostContext` | `WpComponentContext` (injected, never through `HostContext`; see below) |
+| `HostComponentContextInterface` | `Kernel/Contract/` — no default: the host provides the neutral component identity (`componentName`/`assetVersion`/`basePath`); optional process-wide slot `Kernel/HostContext` | `MoodleHostContext` | `WpComponentContext` (injected, never through `HostContext`; see below) |
 | `MaintenanceGateInterface` | `Kernel/Contract/` — `NullMaintenanceGate` | `MoodleMaintenanceGate` (`$CFG->upgraderunning`, `during_initial_install()`) | `WpMaintenanceGate` (`wp_is_maintenance_mode()`) |
 | `HookManagerInterface` | `Kernel/Contract/` — `HookManager`, bound by the consumer | — (`MoodleHostEventBridge` consumes the bound manager) | — (host events go to native WordPress hooks) |
+| `ComponentNameResolverInterface` | `Kernel/Contract/` — no default | `MoodleComponentNameResolver` | — |
 | `HostEventBridgeInterface` | `Kernel/Contract/` — `@api`, no default | `MoodleHostEventBridge` (delegates to `HookManager`) | `WpHostEventBridge` (native `do_action`, configurable prefix, default `middaglib/`; see [neutral defaults](./adapters/wordpress/configuration#neutral-defaults)) |
 | `ConnectionAdapterInterface` | `Database/Contract/` — `PdoConnectionAdapter` | `MoodleConnectionAdapter` | `WpdbConnectionAdapter` |
 | `SqlDialectInterface` | `Database/Contract/` — `StandardSqlDialect`, `MysqlSqlDialect`, `PrefixingSqlDialect` | `MoodleSqlDialect` | `WpdbSqlDialect` |
 | `SchemaBuilderAdapterInterface` | `Database/Contract/` — `DbalSchemaBuilderAdapter`, `MysqlSchemaBuilderAdapter`, `SqliteSchemaBuilderAdapter` | `XmldbSchemaAdapter` | — (WordPress owns its schema through `dbDelta()`) |
 | `VersionTrackerInterface` | `Database/Contract/` — `MysqlVersionTracker` | `VersionTracker` | `VersionTracker` |
+| `SignalDispatcherInterface` | `Bus/Contract/` — no default; a host adapter or a downstream package fulfils it | — | — |
+| `ConditionCompilerInterface` | `Persistence/Contract/` — no default; the host binds it | `SqlGenerator` | `WpdbConditionCompiler` |
 | `TransactionManagerInterface` | `Database/Contract/` — no default | `TransactionManager` | — |
 | `UserContextResolverInterface` | `Bus/Contract/` — `NullUserContextResolver`; `SessionUserContextResolver` for session-based standalone apps | `MoodleUserContext` | `WpUserContext` |
 | `FormRendererInterface` | `middag-io/ui` — framework provides `InertiaRenderer` | `MformRenderer` | — (framework `InertiaRenderer`) |
@@ -48,6 +51,10 @@ Adapter class names verified against `middag-php-moodle/main@6aae04d` and `midda
 | `PasswordHasherInterface` | `Security/Contract/` — `NativePasswordHasher` | — | — |
 | `ActorResolverInterface`, `OriginResolverInterface` | `Logging/Contract/` — `NullActorResolver`, `NullOriginResolver` | `MoodleActorResolver`, `MoodleOriginResolver` | — |
 | `ErrorReporterInterface`, `ProfileCollectorInterface` | `Observability/Contract/` — `NullErrorReporter`, `ProfileCollector` | — | — |
+
+### Contracts without an OSS implementation
+
+Seven `@api` contracts have no implementation in the framework: `BootstrapInterface`, `HostComponentContextInterface`, `ComponentNameResolverInterface`, `HostEventBridgeInterface`, `TransactionManagerInterface`, `SignalDispatcherInterface` and `ConditionCompilerInterface`. A host adapter implements them, a standalone app writes or omits them, and a downstream package can fulfil `SignalDispatcherInterface`. Optional collaborators that a class accepts as nullable are not in this list.
 
 Logging and observability ports are documented in [Logging & observability](./logging-and-observability); database ports in [Database Schema & Migrations](./database-schema-and-migrations).
 

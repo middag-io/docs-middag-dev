@@ -113,7 +113,7 @@ Every value below comes from the libraries' own `main`; the last column names th
 | Database engines (`middag-io/moodle`) | PostgreSQL, MySQL and MariaDB, as supported by the Moodle version in range                             | `engines.yml`                                                                              |
 | Database engines (`middag-io/wordpress`) | MySQL 8.0 and 8.4, MariaDB 10.11 and 11.4 (the LTS series of each) | `ci.yml` (`wordpress-integration`) |
 
-While `2.0.0` is in release candidate, the sibling requirements are `^2.0.0-rc.N` (`framework` requires `middag-io/ui` `^2.0.0-rc.1`; `moodle` requires `middag-io/framework` `^2.0.0-rc.4` and `middag-io/ui` `^2.0.0-rc.1`; `wordpress` requires `middag-io/framework` `^2.0.0-rc.4`; `demo-standalone` requires `middag-io/framework` `^2.0.0-rc.4` and `middag-io/ui` `^2.0.0-rc.3`). Each becomes `^2.0` at the stable release.
+Each library requires its siblings with `^2.0`: `framework` requires `middag-io/ui`, `moodle` requires `middag-io/framework` and `middag-io/ui`, `wordpress` requires `middag-io/framework`, and `demo-standalone` requires `middag-io/framework` and `middag-io/ui`.
 
 The `highest` job proves the newest Symfony 8 minor. Every library that depends on Symfony also runs a job that holds Symfony on 8.1, the oldest 8.x minor of the range, until January 2027. Today `framework` and `wordpress` run it; `moodle` and `demo-standalone` add it before `2.0.0`.
 

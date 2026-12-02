@@ -99,7 +99,7 @@ Navigation is built through [`NavigationRegistryInterface`](https://github.com/m
 
 ## Page props
 
-`schema/page-props.json` publishes the props of a page response, root `PageProps`, as `PageBuilder::toProps()` and `CrudBuilder::toProps()` return them: `contract` (required, the `PageContract`), plus `overlay`, `help`, `inspector` and `editablePanel`. `overlay` and `editablePanel` are rendered by the open-source client; `help` and `inspector` are the open layer that carries data to a commercial client. The root is open, so a host can merge its own props into the same object; the typed slots stay strict.
+`schema/page-props.json` publishes the props of a page response, root `PageProps`, as `PageBuilder::toProps()` and `CrudBuilder::toProps()` return them: `contract` (required, the `PageContract`), plus `overlay`, `help`, `inspector` and `editablePanel`. The open-source client renders `overlay`; `help` and `inspector` are the open layer that carries data to a commercial client, and `editablePanel` carries the page-level editable panel config, which the open-source client does not render. The root is open, so a host can merge its own props into the same object; the typed slots stay strict.
 
 ## Shared props
 
@@ -237,7 +237,7 @@ The open-source React client (`@middag-io/react`) reads most of the wire. A test
 | `TableDisplayOptions.selectable`, `sortColumn`, `sortDirection`; `Column.formatOptions`; `Pagination.lastPage` | Table display options and format options are not read; the last page is derived from the total and the page size. |
 | `ActivityTimelineBlockData.limit` | The client renders every entry it receives. |
 | `StatusStripBlockData.tone` | Not read. |
-| `Identity.roles` | The client reads capabilities, not roles. |
+| `Identity.roles`, `SharedAuth.roles` | The client reads capabilities, not roles. |
 
 `PageContract.notifications` is rendered: each entry becomes a toast, the same toast as a flash message.
 
