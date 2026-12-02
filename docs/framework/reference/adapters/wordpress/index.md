@@ -21,7 +21,7 @@ Developers of a WordPress plugin built on `middag-io/framework`, and developers 
 | Package             | `middag-io/wordpress` ([middag-php-wordpress](https://github.com/middag-io/middag-php-wordpress)), Apache-2.0 |
 | PHP                 | `^8.3`: 8.3, 8.4, 8.5 and 8.6, within the PHP versions the WordPress version supports; with the `json` extension   |
 | Symfony             | `^7.4 \|\| ^8.1` for every Symfony component it requires (contracts and polyfills keep their own ranges)       |
-| Sibling libraries   | `middag-io/framework`, `^2.N` on `2.x` (`^2.0.0-rc.4` while `2.0.0` is in release candidate); `middag-io/ui` comes with the framework |
+| Sibling libraries   | `middag-io/framework`, `^2.N` on `2.x`; `middag-io/ui` comes with the framework |
 | WordPress           | 7.0 and 7.1: the latest major and the previous one. The previous major leaves 6 months after the new major ships; a courtesy backport from WordPress does not extend that. The CI runs the integration suite on each |
 | Database            | MySQL 8.0 and 8.4, MariaDB 10.11 and 11.4 (the LTS series of each); the CI runs the integration suite on each |
 
