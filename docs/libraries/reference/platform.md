@@ -89,6 +89,6 @@ Which commits a library may merge, and when, is set by the release window of its
 
 ## Required checks on `main`
 
-- The version check is required on `main` of every library, with the branch up to date before merge.
-- The library check and the `highest` job run on every pull request; they are not required checks.
-- A library adds a required check only through the organization ruleset, so every library has the same required checks.
+- The organization ruleset requires the version check on `main` of every library, with the branch up to date before merge.
+- Each library also requires its `CI required` check through a ruleset of its own repository. `CI required` is a job of the library's CI workflow that needs every other job of that workflow: the library check across the PHP and dependency matrix, and the host jobs of an adapter. It fails when one of them fails or is cancelled.
+- The jobs behind `CI required` are not required one by one, so a change to the PHP matrix does not touch the rules.

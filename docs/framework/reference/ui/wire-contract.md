@@ -29,7 +29,7 @@ A `PageContract` is built from five layers:
 | Regions | `layout.regions` | Named slots, each an ordered list of blocks. `CrudBuilder` uses `content`, and `aside` for `show`. |
 | Blocks | `BlockDescriptor` | A typed widget: `type`, `key`, `data`, with optional `variant`, `title`, `subtitle`, `actions`, `meta`, `poll`, `deferred` and `remember`. |
 
-`entities` maps an entity type to a route pattern; blocks resolve entity references against it.
+`entities` maps an entity type to a route pattern; blocks resolve entity references against it. `{id}` in a pattern is the placeholder for the entity id, for example `{"user": "/users/{id}"}`.
 
 Since 1.14.0 there is no `resources` key. `PageResources`, `PageResourcesInterface`, `Branding` and `ResourcePatch` are removed, and the `resources` property is gone from `PageContract`, `Fragment` and `ActionResult`, so the contract no longer carries feature flags or branding. Identity, capabilities, theme and locale travel in the [shared props](#shared-props). `PageContract::__construct()` lost its fourth parameter, `$resources`, so `$notifications` and `$entities` moved up to positions 4 and 5; pass them by name. `ActionResult::__construct()` lost its last parameter, `$resources`. The contract version stays `'2'`.
 
