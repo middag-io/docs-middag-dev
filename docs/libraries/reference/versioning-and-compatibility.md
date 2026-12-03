@@ -115,7 +115,7 @@ Every value below comes from the libraries' own `main`; the last column names th
 
 Each library requires its siblings with `^2.0`: `framework` requires `middag-io/ui`, `moodle` requires `middag-io/framework` and `middag-io/ui`, `wordpress` requires `middag-io/framework`, and `demo-standalone` requires `middag-io/framework` and `middag-io/ui`.
 
-The `highest` job proves the newest Symfony 8 minor. Every library that depends on Symfony also runs a job that holds Symfony on 8.1, the oldest 8.x minor of the range, until January 2027. Today `framework` and `wordpress` run it; `moodle` and `demo-standalone` add it before `2.0.0`.
+The `highest` job proves the newest Symfony 8 minor. Every library that depends on Symfony also runs a job that holds Symfony on 8.1, the oldest 8.x minor of the range, until January 2027. `framework`, `moodle`, `wordpress` and `demo-standalone` all run it in `ci.yml`, as a second `highest` job on PHP 8.4.
 
 How the Symfony range resolves per PHP version:
 
