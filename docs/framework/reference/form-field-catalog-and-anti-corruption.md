@@ -51,7 +51,7 @@ Nothing in this framework checks the boundary automatically; each adapter keeps 
 | `checkbox()` | `GenericField` | `FieldType::Checkbox` |
 | `toggle()` | `GenericField` | `FieldType::Switch` |
 | `date()` | `DateField` | — |
-| `datetime()` | `DateField` | `FieldType::Datetime` |
+| `datetime()` | `DateField` | `FieldType::DateTime` |
 | `duration()` | `DurationField` | — |
 | `file()` | `FileField` | — |
 | `entityPicker()` | `EntityPickerField` | — |

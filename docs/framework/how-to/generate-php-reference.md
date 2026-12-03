@@ -13,45 +13,76 @@ How a PHP library of the MIDDAG ecosystem generates and publishes its reference 
 | PHP      | [phpDocumentor](https://phpdoc.org/) | Doctum and Sami are not supported.                                 |
 | JS/TS    | TypeDoc                              | Parallel standard for JavaScript and TypeScript; not covered here. |
 
-## 1. Set up phpDocumentor in the repository
+The library installs nothing for this. The reusable workflow runs phpDocumentor from a pinned container image, with no network access, so the library needs no `require-dev` dependency, no `phpdoc.dist.xml` and no `make` or `composer` target. The output is never committed.
 
-1. Add phpDocumentor to `composer.json` as a `require-dev` dependency.
-2. Create the configuration at `phpdoc.dist.xml`, at the repository root.
-3. Add a `make reference` (or `composer reference`) target that runs phpDocumentor with that configuration.
+## 1. Add the reference job to the release workflow
 
-## 2. Generate the docs locally
+CI generates the reference on each release, from the released tag, and publishes it as a versioned `xref` payload. An OSS library calls the reusable workflow `cloudflare-r2-reference-publish.yml` of [`middag-io/actions`](https://github.com/middag-io/actions), pinned to the `cloudflare-r2-reference-publish-v1` tag, from a job that runs after release-please:
 
-```bash
-make reference
-# or
-composer reference
+```yaml
+jobs:
+  release-please:
+    # ... the release-please job, with the outputs release-created and tag-name
+
+  reference:
+    needs: release-please
+    if: ${{ !cancelled() && (needs.release-please.outputs.release-created == 'true' || (github.event_name == 'workflow_dispatch' && inputs.reference-tag != '')) }}
+    permissions:
+      contents: read
+    uses: middag-io/actions/.github/workflows/cloudflare-r2-reference-publish.yml@cloudflare-r2-reference-publish-v1
+    with:
+      generator: phpdocumentor
+      ref: ${{ needs.release-please.outputs.tag-name || inputs.reference-tag }}
+      source-paths: src
+      write-manifest: false
+    secrets:
+      endpoint: ${{ secrets.CLOUDFLARE_R2_DOCS_PUBLISH_ENDPOINT }}
+      access-key-id: ${{ secrets.CLOUDFLARE_R2_DOCS_PUBLISH_ACCESS_KEY_ID }}
+      secret-access-key: ${{ secrets.CLOUDFLARE_R2_DOCS_PUBLISH_SECRET_ACCESS_KEY }}
 ```
 
-A local run is for checking the output only. The output is never committed: keep the output directory in `.gitignore`.
+| Input            | Value                     | Why                                                                                                                                                                              |
+| ---------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `generator`      | `phpdocumentor`           | The PHP generator.                                                                                                                                                               |
+| `ref`            | the release tag           | The tag to check out and document. The version (`1.2.3` from `v1.2.3`) is read from it.                                                                                          |
+| `source-paths`   | `src`                     | The directories phpDocumentor reads, relative to the project directory, separated by commas or new lines. No configuration file is needed; delete an old `phpdoc.dist.xml` or `phpdoc.xml`, because phpDocumentor still reads one that is present. |
+| `write-manifest` | `false`                   | The package manifest belongs to the docs publication of the library; the reference job uploads the version objects only.                                                        |
 
-## 3. Publish on each release
+The bucket comes from the variable `CLOUDFLARE_R2_DOCS_PUBLISH_BUCKET`. Set it on each calling repository, not on the organization: an organization variable would also reach private and internal repositories, and this workflow publishes to a public bucket. The three secrets are passed one line each, never with `secrets: inherit`. The workflow fails unless the calling repository is public. Read the [component README](https://github.com/middag-io/actions/tree/main/cloudflare-r2-reference-publish) for the other inputs (`working-directory`, `config`, `dry-run`, `runner`).
 
-CI/CD generates the reference on each release, from the released tag, and publishes it as a versioned `xref` payload through the MIDDAG docs proxy:
+## 2. Republish a release
 
-| Library | Bucket                | Reaches this hub                                                    |
-| ------- | --------------------- | ------------------------------------------------------------------- |
-| OSS     | `middag-docs-public`  | Yes: the `@api` surface.                                            |
+To publish the reference of an existing release again (a retry, or a backfill of an older tag), give the release workflow a `workflow_dispatch` input with the tag, and pass it as `ref`, as in the `if` and `ref` above:
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      reference-tag:
+        description: Existing release tag whose API reference to publish again. Empty runs release-please only.
+        type: string
+        required: false
+        default: ""
+```
+
+To check what a run would upload without credentials, call the workflow with `dry-run: true`: it generates the reference and lists the object keys, with no upload.
+
+## 3. Where it lands
+
+| Library  | Bucket                | Reaches this hub                                                                                                      |
+| -------- | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| OSS      | `middag-docs-public`  | Yes: the `@api` surface.                                                                                              |
 | Internal | `middag-docs-private` | Only the types the hub publishes for that library; see [Documentation publication](/libraries/reference/publication). |
 
-- There is no reference site per library: this hub aggregates the public payloads.
-- The organization meta repository `github-private` never hosts generated reference content.
+There is no reference site per library: this hub aggregates the public payloads.
 
-## 4. Use the shared pipeline component
-
-An OSS library publishes with the reusable workflow `cloudflare-r2-reference-publish.yml` of `middag-io/actions`, pinned to the `cloudflare-r2-reference-publish-v1` tag. Read the component README before wiring it.
-
-## 5. Read the published reference
+## 4. Read the published reference
 
 The hub copies each declared `xref` channel to `/api/{repo}/{segment}/`, as the generator produced it. A library reaches it only when `hub.config.json` declares `"xref"` in its `kinds`.
 
-| Library                | API reference                                                       |
-| ---------------------- | ------------------------------------------------------------------- |
-| `middag-php-wordpress` | <a href="/api/middag-php-wordpress/latest/">Latest</a>    |
+| Library                | API reference                                          |
+| ---------------------- | ------------------------------------------------------ |
+| `middag-php-wordpress` | <a href="/api/middag-php-wordpress/latest/">Latest</a> |
 
 ## Out of scope
 
