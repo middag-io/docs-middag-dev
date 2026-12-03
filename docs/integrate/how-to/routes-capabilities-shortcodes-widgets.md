@@ -14,7 +14,7 @@ The plugin discovers routes when your extension boots. It boots only when the ex
 
 1. Put each controller in a file whose name ends in `_controller.php`, anywhere under the directory of your extension class. The class namespace must follow the directory, below the extension's namespace.
 2. Extend `local_middag\base\http\abstract_controller` for pages, or `local_middag\base\http\abstract_api_controller` for JSON endpoints.
-3. Add Symfony's `#[Route]` attribute to each public action. Give it a `path` and a `name`; the loader skips a route without either. Without `methods`, the route accepts GET and POST.
+3. Add Symfony's `#[Route]` attribute to each public action. Give it a `path` and a `name`; the loader skips a route without either. Without `methods`, the route answers GET only (and HEAD) and any other method gets 405, from `middag-io/moodle` 2.0.0-rc.12 on. A route that receives a form or JSON POST declares it: `methods: ['POST']`, or `methods: ['GET', 'POST']` when the same action also renders the page.
 4. Declare who may call it with the framework's `#[Auth]` attribute, on the class or on the method. The method attribute takes precedence.
 
 ```php
