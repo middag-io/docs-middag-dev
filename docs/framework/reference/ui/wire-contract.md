@@ -8,11 +8,11 @@ This page describes the JSON that [`middag-php-ui`](https://github.com/middag-io
 
 ## Envelopes and version
 
-Two envelopes go on the wire. Both implement [`ContractEnvelopeInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Envelope/Contract/ContractEnvelopeInterface.php), which holds the single `VERSION` constant (currently `'2'`, since 1.13.0). Each serialized envelope carries it as `version`, so a full page and a partial update can never disagree on the contract version. The same value is the `x-contract-version` of every schema bundle, including the shared props bundle described in [Shared props](#shared-props).
+Two envelopes go on the wire. Both implement [`ContractEnvelopeInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Envelope/Contract/ContractEnvelopeInterface.php), which holds the single `VERSION` constant (currently `'2'`). Each serialized envelope carries it as `version`, so a full page and a partial update can never disagree on the contract version. The same value is the `x-contract-version` of every schema bundle, including the shared props bundle described in [Shared props](#shared-props).
 
 | Envelope | Use | Required keys | Optional keys |
 | --- | --- | --- | --- |
-| [`PageContract`](https://github.com/middag-io/middag-php-ui/blob/main/src/Page/PageContract.php) | A full page render. | `version`, `shell`, `page`, `layout` | `notifications`, `entities` |
+| [`PageContract`](https://github.com/middag-io/middag-php-ui/blob/main/src/Page/PageContract.php) | A full page render. | `version`, `shell`, `page`, `layout` | `notifications`, `entities`, `help`, `inspector` |
 | [`Fragment`](https://github.com/middag-io/middag-php-ui/blob/main/src/Region/Fragment.php) | A partial slice when the client already owns the page. | `version`, `kind` | `payload`, `notifications`, `customType` |
 
 Optional keys are omitted from the JSON when they are empty, so adding an optional capability does not change the wire shape of payloads that do not use it.
@@ -31,7 +31,9 @@ A `PageContract` is built from five layers:
 
 `entities` maps an entity type to a route pattern; blocks resolve entity references against it. `{id}` in a pattern is the placeholder for the entity id, for example `{"user": "/users/{id}"}`.
 
-Since 1.14.0 there is no `resources` key. `PageResources`, `PageResourcesInterface`, `Branding` and `ResourcePatch` are removed, and the `resources` property is gone from `PageContract`, `Fragment` and `ActionResult`, so the contract no longer carries feature flags or branding. Identity, capabilities, theme and locale travel in the [shared props](#shared-props). `PageContract::__construct()` lost its fourth parameter, `$resources`, so `$notifications` and `$entities` moved up to positions 4 and 5; pass them by name. `ActionResult::__construct()` lost its last parameter, `$resources`. The contract version stays `'2'`.
+`help` (`{title, body, learnMore?}`) and `inspector` (an [`InspectorDescriptor`](https://github.com/middag-io/middag-php-ui/blob/main/src/Inspector/InspectorDescriptor.php): `endpoint`, a `width` in pixels and an optional `poll`) carry the page help and the inspector; `PageBuilder::build()` fills them from `help()` and `inspector()`.
+
+The contract has no `resources` key and carries no feature flags or branding. Identity, capabilities, theme and locale travel in the [shared props](#shared-props) only. After `shell`, `page` and `layout`, the `PageContract` constructor takes `notifications`, `entities`, `help` and `inspector`, all optional; pass them by name.
 
 ### Open vocabulary
 
@@ -57,13 +59,38 @@ A `dense_table` block carries a table definition plus the current page of rows. 
 
 `CrudBuilder` merges this configuration with `rows` and a [`Pagination`](https://github.com/middag-io/middag-php-ui/blob/main/src/Table/Pagination.php) (`page`, `perPage`, `total`, `lastPage`; `Pagination::of()` derives `lastPage`) into the block `data`. The contract declares which columns sort and search and which filters exist; the server applies sorting, filtering and pagination and sends the resulting page. `CrudBuilder` turns `selectable` on when bulk actions are configured and `searchable` on when any column is searchable. The block `meta` bag can ask the client to sort, filter and paginate the supplied rows itself (`clientSide`); `meta` is passthrough, so the client decides which keys it reads.
 
-`TableConfig`, `TableDisplayOptions`, `FilterDefinition`, `Pagination` and `Column` are registered in the schema bundles, but the `dense_table` block `data` stays a passthrough object, so the schema does not validate a table payload inside a page.
+The `dense_table` block `data` is validated by the `DenseTableBlockData` payload (`columns` and `rows` required; `pagination`, `sort`, `filters`, `rowActions`, `bulkActions`, `rowHref`, `emptyState`, `searchPlaceholder`, `options`, `saveViewAction` and `saveViewActive` optional); see [Block data](#block-data). `TableConfig`, `TableDisplayOptions`, `FilterDefinition`, `Pagination` and `Column` are registered in the schema bundles as the PHP-side shapes.
 
 ### Forms
 
-A `form_panel` block carries `action`, a lowercase `method`, a `schema` (a list of form schema nodes), `values`, `errors` and `meta`; `BlockBuilder::formPanel()` defaults `errors` to an empty object and `meta.validation` to `both`, and adds `steps` and `multiStep` for a multi-step form. Multi-step forms are outside the support promise: the first-party client does not render `steps` or `multiStep`, and `FormStep` is `@internal`. Each `schema` entry is a [`FormSchemaNodeInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/Contract/FormSchemaNodeInterface.php) value object (`FormFieldNode`, `FormGroupNode`, `FormSectionNode`, `FormHeaderNode`), serialized by the builder; a loose array raises a `TypeError` (since 1.12.0). A file field's value is a [`FileValue`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FileValue.php) (or a list of them), on the wire either a bare URL or an object with `url` and optional `name`, `size`, `type`, `id` and `uploadToken`. `uploadToken` is a string: an opaque reference to a pending upload, issued by the host's upload endpoint and sent back with the form. It is not the file id (`id`). `ui` and the client only carry it; the host adapter maps it to its own storage.
+A `form_panel` block carries `action`, a lowercase `method`, a `schema` (a list of form schema nodes), `values`, `errors` and `meta`; `BlockBuilder::formPanel()` defaults `errors` to an empty object and `meta.validation` to `both`, and adds `steps` and `multiStep` for a multi-step form. Multi-step forms are outside the support promise: the first-party client does not render `steps` or `multiStep`, and `FormStep` is `@internal`. Each `schema` entry is a [`FormSchemaNodeInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/Contract/FormSchemaNodeInterface.php) value object (`FormFieldNode`, `FormGroupNode`, `FormSectionNode`, `FormHeaderNode`), serialized by the builder; a loose array raises a `TypeError`. A file field's value is a [`FileValue`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FileValue.php) (or a list of them), on the wire either a bare URL or an object with `url` and optional `name`, `size`, `type`, `id` and `uploadToken`. `uploadToken` is a string: an opaque reference to a pending upload, issued by the host's upload endpoint and sent back with the form. It is not the file id (`id`). `ui` and the client only carry it; the host adapter maps it to its own storage.
 
-A pending file upload travels as [`FileValue`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FileValue.php): its `uploadToken` is a **string** that the host's upload endpoint issues and the adapter maps to its own storage. It is never a numeric host id.
+The `size` of a `FileValue` is a byte count (an integer), not a [`Size`](#visual-vocabularies).
+
+### Field value formats
+
+The value of a field travels in the `form_panel` `values` map, under the field `key`. Most components carry the plain value the user typed or picked. These have a fixed format:
+
+| Component | Value | Empty |
+| --- | --- | --- |
+| `richtext` | An HTML fragment, as a string. The client never injects the received HTML; the host sanitizes it when it stores it and when it outputs it. | `''` |
+| `time` | A 24-hour `HH:mm` string (a producer may send `HH:mm:ss`). No date and no time zone. | `''` |
+| `autocomplete` | One string, the value of one of `props.options`. No free text and no remote search (that is `entity_picker`); a value outside the options is kept and shown as is. | `''` |
+| `duration` | Whole seconds, an integer `>= 0`. `props.units` (a non-empty list) and `props.defaultUnit` are unit sizes in seconds, each an integer `>= 1`, for example `[60, 3600, 86400]` and `60`. | `null` |
+
+### Conditions
+
+A field shows, hides or enables itself with a [`FormCondition`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FormCondition.php): `{field, operator, value}`, all three required. `operator` takes every value of the server-side `ConditionOperator`, so a condition built on the server keeps its operator on the client:
+
+| Operator | `value` |
+| --- | --- |
+| `equals`, `not_equals` | The string to compare with. |
+| `in`, `not_in` | A list of strings. |
+| `gt`, `gte`, `lt`, `lte` | A numeric string; the client compares both sides as numbers. |
+| `truthy`, `falsy`, `exists`, `empty` | No operand: the server sends `""` and the client ignores it. |
+| `matches` | An ECMAScript-compatible regular expression pattern, without delimiters or flags. |
+
+`value` is a string or a list of strings, so a server value of another type is sent as a string. As on the PHP server, a field value is falsy when PHP casts it to `false` (`null`, `false`, `0`, `0.0`, `'0'`, `''` or `[]`) and truthy otherwise, and it is empty when it is `null`, `''` or `[]`. The operator set is a closed control enum: it grows only in a MAJOR.
 
 The form DSL itself lives in the framework. A host renderer that cannot consume the JSON implements [`FormRendererInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/Contract/FormRendererInterface.php), which returns a `RendererOutput` for one `RenderTarget`; those renderers live in the framework and the host adapters, not in this package.
 
@@ -79,14 +106,19 @@ A `region` fragment carries a [`RegionUpdate`](https://github.com/middag-io/midd
 
 ## Actions
 
-An [`Action`](https://github.com/middag-io/middag-php-ui/blob/main/src/Action/Action.php) has an id, a label, an intent and a target. [`ActionTarget`](https://github.com/middag-io/middag-php-ui/blob/main/src/Action/ActionTarget.php) is discriminated by `kind`:
+An [`Action`](https://github.com/middag-io/middag-php-ui/blob/main/src/Action/Action.php) requires `id`, `label`, `target` and `intent` (an [`ActionIntent`](#visual-vocabularies)), and has the optional `icon`, `confirmation`, `capability` and the flags `disabled` and `loading` (emitted only when true). [`ActionTarget`](https://github.com/middag-io/middag-php-ui/blob/main/src/Action/ActionTarget.php) is discriminated by `kind`; each branch carries only its own keys:
 
 | Kind | Carries |
 | --- | --- |
 | `link` | `href`, optionally `external` |
 | `route` | a host-named `route` and its `params`, resolved by the client |
-| `request` | an HTTP mutation: `endpoint` and `method` |
-| `panel` | nothing; opens the page's editable panel for the acting row |
+| `request` | an HTTP mutation: `endpoint` and `method` (`HttpMethod`: `get`, `post`, `put`, `patch`, `delete`) |
+| `panel` | an optional `size`; opens the page's editable panel for the acting row, with its data from the page `editablePanel` |
+| `modal` | `blocks` (the modal body, the same block descriptors a region takes), an optional `title` and an optional `size` |
+
+A `modal` carries content, not a destination: the reader stays where they were. A body that earns a URL of its own is a page, reached with `link`. The `size` of a `panel` or `modal` target is a [`Size`](#visual-vocabularies) request. For a `panel`, the action's `size`, when present, prevails over the editable panel `width` for that action; without it, the drawer uses that width.
+
+A [`Confirmation`](https://github.com/middag-io/middag-php-ui/blob/main/src/Action/Confirmation.php) asks the user before the action runs: `title` and `message` are required, `confirmLabel` and `cancelLabel` are optional, and an optional `intent` (`ActionIntent`) sets the emphasis of the confirm control. Without `intent`, the dialog is neutral.
 
 ## Opaque data
 
@@ -95,7 +127,7 @@ The contract carries authorization and translation as data and never resolves th
 - **Authorization.** `Action`, `NavigationNode` and `CrudBuilder` accept a `capability` string. It is an opaque token that the host adapter maps to its own permission check. The tokens the current user holds travel as a list of strings in the `auth` slot of the [shared props](#shared-props) (`SharedAuth.capabilities`).
 - **Translation.** [`Translatable`](https://github.com/middag-io/middag-php-ui/blob/main/src/Shared/ValueObject/Translatable.php) serializes a `key`, a host i18n `domain` and optional `params`. The client resolves it with the host's i18n tool. Entity data stays a plain string; the client tells the two apart by type (object to resolve, string to print).
 
-Navigation is built through [`NavigationRegistryInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Navigation/Contract/NavigationRegistryInterface.php): modules register groups, sections and items during boot, and the registry filters by capability and serializes the tree for the client. Hosts register against the registry instead of exposing their own navigation callbacks. Since 1.13.0, `build()` returns a [`NavigationTree`](#navigation-tree) value object instead of an array. See [Navigation registry](#navigation-registry) for what each registration takes.
+Navigation is built through [`NavigationRegistryInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Navigation/Contract/NavigationRegistryInterface.php): modules register groups, sections and items during boot, and the registry filters by capability and serializes the tree for the client. Hosts register against the registry instead of exposing their own navigation callbacks. `build()` returns a [`NavigationTree`](#navigation-tree) value object. See [Navigation registry](#navigation-registry) for what each registration takes.
 
 ## Page props
 
@@ -103,7 +135,7 @@ Navigation is built through [`NavigationRegistryInterface`](https://github.com/m
 
 ## Shared props
 
-[`SharedProps`](https://github.com/middag-io/middag-php-ui/blob/main/src/Shared/ValueObject/SharedProps.php) (new in 1.13.0) describes the props shared with every page, next to the page contract. It is the root of its own schema bundle, `shared-props.json`. The root is open (`additionalProperties: true`), so hosts and products can add their own keys, such as `middag.*`; the typed slots stay strict. Every slot is optional. A slot left `null` is omitted from the wire, except `scope`, which is always emitted.
+[`SharedProps`](https://github.com/middag-io/middag-php-ui/blob/main/src/Shared/ValueObject/SharedProps.php) describes the props shared with every page, next to the page contract. It is the root of its own schema bundle, `shared-props.json`. The root is open (`additionalProperties: true`), so hosts and products can add their own keys, such as `middag.*`; the typed slots stay strict. Every slot is optional. A slot left `null` is omitted from the wire, except `scope`, which is always emitted.
 
 | Slot | Type | Carries |
 | --- | --- | --- |
@@ -130,32 +162,35 @@ Navigation is built through [`NavigationRegistryInterface`](https://github.com/m
 | `activeKey` | The dot-notation key of the active node. The empty string `''` means that no node is active. |
 | `footer` | The secondary list of `NavigationNode`, shown at the bottom. |
 
-The constructor rejects a `tree` or `footer` that is not a list of `NavigationNode`. A `NavigationNode` requires `key` and `label` (a string or a [`Translatable`](#opaque-data)) and has the optional `icon`, `href`, `badge`, `children` and the flags `active`, `drilldown`, `collapsible` and `defaultOpen` (emitted only when true). Since 1.13.0 it also has four optional fields, typed as open strings that the client interprets: `entityType`, `badgeVariant`, `statusColor` and `target` (an HTML link target, such as `_blank`). Each is omitted when unset. Since 1.14.0 the constructor rejects an `href` whose scheme is `javascript:`, `data:` or `vbscript:` with an `InvalidArgumentException`.
+The constructor rejects a `tree` or `footer` that is not a list of `NavigationNode`. A `NavigationNode` requires `key` and `label` (a string or a [`Translatable`](#opaque-data)) and has the optional `icon`, `href`, `badge`, `children` and the flags `active`, `drilldown`, `collapsible` and `defaultOpen` (emitted only when true). It also has four optional fields, each omitted when unset: `entityType` (a string), `badgeEmphasis` (an [`Emphasis`](#visual-vocabularies): how strongly the badge stands out), `tone` (a [`Tone`](#visual-vocabularies): the semantic colour of the node) and `target` (an HTML link target, such as `_blank`). The constructor rejects an `href` whose scheme is `javascript:`, `data:` or `vbscript:` with an `InvalidArgumentException`.
 
 ### Navigation registry
 
-Since 1.14.0, the registry takes what a `NavigationNode` carries:
+The registry takes what a `NavigationNode` carries:
 
 | Method | Registers | Takes |
 | --- | --- | --- |
-| `group()` | A top-level group | `key`, `label`, and the optional `icon`, `weight`, `entityType`, `badgeVariant` and `statusColor` |
+| `group()` | A top-level group | `key`, `label`, and the optional `icon`, `weight` (default `50`), `entityType`, `badgeEmphasis` (`?Emphasis`) and `tone` (`?Tone`) |
 | `section()` | A section in a group (`{group}.{section}`) | The same parameters as `group()` |
-| `item()` | A leaf item in a section (`{group}.{section}.{item}`) | `key`, `label`, a nullable `route`, and the optional `routeParams`, `icon`, `weight`, `entityType`, `badgeVariant`, `statusColor`, `target` and `href` |
+| `item()` | A leaf item in a section (`{group}.{section}.{item}`) | `key`, `label`, a nullable `route`, and the optional `routeParams`, `icon`, `weight`, `entityType`, `badgeEmphasis`, `tone`, `target` and `href` |
 
 A label is a string or a `Translatable`, stored as given: the registry never translates it, and a `Translatable` reaches the client as `{key, domain, params?}`. An item has exactly one destination: a `route`, which the host resolves to a URL, or an external `href`, which the registry uses as given. An `href` must be an absolute URL that starts with a lowercase `http://` or `https://`, with a non-empty host and no whitespace or control characters, and it takes no `routeParams`. An item without a route is never marked active.
 
 ```php
-$registry->group('audience', Translatable::of('nav.audience', 'app'), icon: 'users', statusColor: 'blue')
+$registry->group('audience', Translatable::of('nav.audience', 'app'), icon: 'users', tone: Tone::Info)
     ->section('audience.segments', 'Segments')
     ->item('audience.segments.index', 'All segments', 'segments.index')
+    ->item('audience.segments.review', 'To review', 'segments.review', badgeEmphasis: Emphasis::Strong, tone: Tone::Warning)
     ->item('audience.segments.docs', 'Docs', null, href: 'https://docs.example', target: '_blank');
 ```
+
+`Tone` and `Emphasis` are the enums under `Middag\Ui\Shared\Enum`. The registry also has `capability()`, `collapsible()`, `drilldown()` and `badge()` (a closure that resolves the badge value when the tree is built), which act on a registered node.
 
 `NavigationRegistryInterface` is an implementable contract: its method signatures, including parameter names, are frozen for 2.x. An implementation must use the interface's parameter names, so named arguments work against any implementation.
 
 ### Form errors
 
-[`FormErrors`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FormErrors.php) maps a field name to a [`FieldError`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FieldError.php). Since 1.14.0 a `FieldError` is one of:
+[`FormErrors`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FormErrors.php) maps a field name to a [`FieldError`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FieldError.php). A `FieldError` is one of:
 
 - a message, as a string;
 - a [`FieldMessage`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FieldMessage.php): `{message, key, domain, params?}`;
@@ -167,13 +202,34 @@ The reserved key `_` carries errors for the whole form, and dotted keys such as 
 
 ### Error bags
 
-[`FormErrorBags`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FormErrorBags.php) (new in 1.14.0) maps a bag name to a `FormErrors`. The `errors` shared prop carries it instead of a flat `FormErrors` when the request named an error bag with the `X-Inertia-Error-Bag` header, so several forms on one page keep their errors apart. Bag names must not be empty, and the map always serializes as a JSON object.
+[`FormErrorBags`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FormErrorBags.php) maps a bag name to a `FormErrors`. The `errors` shared prop carries it instead of a flat `FormErrors` when the request named an error bag with the `X-Inertia-Error-Bag` header, so several forms on one page keep their errors apart. Bag names must not be empty, and the map always serializes as a JSON object.
 
 The wire does not say which of the two shapes it carries. The client that sent the header reads `errors[bag]`, and any other client reads the map as flat. In the schema, the `errors` slot is `anyOf [FormErrors, FormErrorBags]`.
 
 ### Empty maps
 
-Since 1.13.0, an empty map goes on the wire as a JSON object `{}`, never as an empty array `[]`. This applies to `FormErrors`, `FlashMessages`, `SharedTheme.strings` and `SharedProps.scope`, and to `FormErrorBags` since it was added in 1.14.0.
+An empty map goes on the wire as a JSON object `{}`, never as an empty array `[]`. This applies to `FormErrors`, `FormErrorBags`, `FlashMessages`, `SharedTheme.strings` and `SharedProps.scope`. Some block payloads also accept an empty list where PHP encodes an empty map; see [Block data](#block-data).
+
+## Visual vocabularies
+
+Each visual concept has one word on the wire and one shared `$def`. A new key that carries one of these concepts uses that word and the shared `$def`; the schema has no inline colour enum, and a colour outside these vocabularies comes from the theme, never from a free string on the wire. Composite values are snake_case, such as `first_use`.
+
+| Word | `$def` | Values | Meaning |
+| --- | --- | --- | --- |
+| `intent` | `ActionIntent` | `primary`, `secondary`, `danger`, `success`, `warning`, `info`, `link`, `ghost` | The emphasis or risk of a control the user acts on: an action button, or the confirm control of a `Confirmation` (absent there: a neutral dialog). |
+| `tone` | `Tone` | `neutral`, `info`, `success`, `warning`, `danger` | The semantic colour of a state shown to the user: status strip items and the `status_strip` `data.tone` accent, cell values, timeline entries, `statusMap` values and the `tone` of a `NavigationNode`. An unknown value renders as `neutral`. |
+| `level` | `NotificationLevel` | `success`, `info`, `warning`, `error` | The severity of feedback. It keeps `error`, where `tone` says `danger`. |
+| `variant` | `ColumnVariant`, `CardGridVariant`, `EmptyStateVariant`, `ConditionalActionVariant` | per `$def` | Which component or shape renders the data. `EmptyStateVariant` (the `empty_state` `data.variant`) is `first_use`, `no_results`, `error` or `permission`. |
+| `size` | `Size` | `xs`, `sm`, `md`, `lg`, `xl`, `full` | A dimension request that the renderer rounds to its nearest step, not a measurement: the `size` of an `ActionTarget` of kind `modal` or `panel`. |
+| `badgeEmphasis` | `Emphasis` | `subtle`, `strong` | How strongly a navigation badge stands out: `subtle` is a quiet count, `strong` asks for attention. An unknown value renders as `subtle`. |
+
+Three keys look like these words and are not:
+
+- The `size` of a `FileValue` is a byte count (an integer).
+- The `width` of `EditablePanelDescriptor` and `InspectorDescriptor` is an exact width in pixels, not a size request. A `panel` action's `size` prevails over the editable panel `width`.
+- `ChartSeries.color` is a CSS token for a series, not a tone.
+
+The vocabularies in the table above are open: a client falls back to a safe default for a value it does not know ([Enum evolution](#enum-evolution)).
 
 ## Published schemas
 
@@ -190,7 +246,29 @@ The MAJOR version is in the path, so a later MAJOR never reuses the URL of an ea
 
 Each bundle declares `x-contract-version` (the envelope `VERSION`), a `$ref` to its root and every type under `$defs`. `@middag-io/ui-contracts` ships the TypeScript types and zod schemas that `@middag-io/ui-contracts-codegen` generates from these files.
 
-The schemas are strict. Every value object is `additionalProperties: false`, except the `SharedProps` root, the `FormErrors` map (field name to `FieldError`) and the `FormErrorBags` map (bag name to `FormErrors`). `FieldPropsBase`, which other schemas compose through `allOf`, declares no `additionalProperties`. Discriminated unions such as `ActionTarget` use `oneOf` on a `kind` const. The only open objects are the `SharedProps` root, its `scope`, and passthrough bags: a block's `data` and `meta`, layout `meta`, a fragment's `payload`, `Translatable` `params`, `FieldMessage` `params`, route `params`, and a column's `options` and `formatOptions`. The form schema tree (`FormSchemaNode` and its node types) is registered but not yet referenced from the page tree; the `form_panel` block payload stays a passthrough.
+The schemas are strict. Every value object is `additionalProperties: false`, except the `SharedProps` and `PageProps` roots, `PageMeta` (a product may subclass it to add page-header keys; the keys it types stay strict), the `FormErrors` map (field name to `FieldError`) and the `FormErrorBags` map (bag name to `FormErrors`). `FieldPropsBase`, which other schemas compose through `allOf`, declares no `additionalProperties`. Discriminated unions such as `ActionTarget` use `oneOf` on a `kind` const. The other open objects are `SharedProps.scope` and passthrough bags: a block's `meta`, the `data` of a block type without a typed payload, layout `meta`, the `form_panel` `meta` and `values`, table, card grid and chart rows, a fragment's `payload`, `Translatable` `params`, `FieldMessage` `params`, route `params`, and a column's `options` and `formatOptions`.
+
+### Block data
+
+`BlockDescriptor.data` is validated by the payload `$def` that matches the sibling `type`, through an `if`/`then` on `type`. A `type` without a typed payload (a custom or third-party block) keeps an open `data` object. The builders keep taking plain arrays.
+
+| Block `type` | Payload `$def` |
+| --- | --- |
+| `form_panel` | `FormPanelBlockData` (its `schema` items are `FormSchemaNode`) |
+| `dense_table` | `DenseTableBlockData` |
+| `metric_card` | `MetricCardBlockData` |
+| `empty_state` | `EmptyStateBlockData` |
+| `status_strip` | `StatusStripBlockData` |
+| `detail_panel` | `DetailPanelBlockData` |
+| `activity_timeline` | `ActivityTimelineBlockData` |
+| `markdown_panel` | `MarkdownPanelBlockData` |
+| `card_grid` | `CardGridBlockData` |
+| `link_list` | `LinkListBlockData` |
+| `chart` | `ChartBlockData` |
+| `tabs` | `TabsBlockData` |
+| `action_grid` | `ActionGridBlockData` |
+
+Where PHP encodes an empty map as `[]`, these payloads accept an empty list too: `dense_table` `filters` and `filters.applied`, the rows of `dense_table` and `card_grid`, the `chart` data rows, a column's `statusMap`, `formatOptions` and `options`, and the `form_panel` `values`.
 
 ### Drift gate
 
@@ -212,18 +290,20 @@ The wire JSON follows the same SemVer rules as the PHP `@api` surface ([`API-STA
 
 ### Enum evolution
 
-Whether an enum can grow in a MINOR depends on what the client does with a value it does not know.
+Whether an enum can grow in a MINOR depends on what the client does with a value it does not know. [`API-STABILITY.md`](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#enum-evolution-on-the-wire) classifies every enum on the wire.
 
-| Kind | Enums | Unknown value on the client | Add a value | Remove or rename a value |
+| Group | Enums | Unknown value on the client | Add a value | Remove or rename a value |
 | --- | --- | --- | --- | --- |
-| Control | `HttpMethod` (also the form `submitMethod`), `ActionTargetKind`, `FragmentKind`, `RegionUpdateMode`, `RenderTarget`, `ConditionOperator` (the condition `operator`), `documentScope` | Rejected: these values drive behavior, so the contract does not guess | MAJOR | MAJOR |
-| Open | `ActionIntent`, `NotificationLevel`, `ThemeMode`, `ValueFormat`, `ColumnVariant`, `FilterType`, `ChartType`, `FormComponent`, `FieldType` | Reaches the renderer, which falls back to a safe default | MINOR | MAJOR |
+| Open vocabularies | `BlockDescriptor.type` (a string, not an enum), `ActionIntent`, `NotificationLevel`, `ThemeMode`, `ValueFormat`, `ColumnVariant`, `FilterType`, `ChartType`, `CardGridVariant`, `DeltaDirection`, `Tone`, `Emphasis`, `EmptyStateVariant`, `TimestampFormat`, `ConditionalActionVariant`, `Size`; inline: `FormFieldNode.component`, `DenseTableFilterDef.type`, `CardGridColumnDef.kind`, `DetailPanelFieldDef.kind` | Falls back to a safe default (a plain button, a text cell, a neutral colour) or renders the block as unsupported | MINOR | MAJOR |
+| Closed control enums and discriminators | `HttpMethod`, `ActionTarget.kind` (`link`, `route`, `request`, `panel`, `modal`); inline: `FormCondition.operator`, `FormPanelBlockData.method` and `EditablePanelDescriptor.submitMethod` (`post`, `put`, `patch`), the `empty_state` `cta.method` (`get`, `post`), `DenseTableSort.direction`, `FormFieldNode.props.documentScope`, `FormFieldNode.props.pattern`, `FormGroupNode.columns` and `DetailPanelBlockData.columns` | Rejected: these values drive behavior, so the contract does not guess | MAJOR | MAJOR |
+
+`FragmentKind` and `RegionUpdateMode` join the closed group once their shapes leave the provisional list. `DenseTableColumnDef.variant` and the `card_grid` `variant` also take any other string. The PHP enums that no `$ref` of the schema reaches (`FieldType`, `FormComponent`, `ConditionOperator`, `RenderTarget`, `ActionTargetKind`) follow the PHP rules of `API-STABILITY.md`, not this table.
 
 On the client, `@middag-io/ui-contracts` keeps the control enums strict and lets an unknown value of an open enum through to the renderer, typed as a plain string. The `@middag-io/react` renderer shows an action with an unknown `ActionIntent` in the destructive (danger) style.
 
 ## What the Community client renders
 
-The open-source React client (`@middag-io/react`) reads most of the wire. A test in its repository fails when a key of the published schemas is neither read nor listed as ignored. These are the keys it does not render today, with the reason:
+The open-source React client (`@middag-io/react`, as of `0.54.0`) reads most of the wire. A test in its repository fails when a key of the published schemas is neither read nor listed as ignored. These are the keys it does not render today, with the reason:
 
 | Key | Reason |
 | --- | --- |
@@ -234,9 +314,8 @@ The open-source React client (`@middag-io/react`) reads most of the wire. A test
 | `PageContract.version` | The client validates the shape and does not branch on the version. |
 | `BlockDescriptor.deferred` | The client reads `meta.lazyProp`, not the flag. |
 | `NavigationNode.drilldown` | A hint for the client shell; the Community shells do not read it. |
-| `TableDisplayOptions.selectable`, `sortColumn`, `sortDirection`; `Column.formatOptions`; `Pagination.lastPage` | Table display options and format options are not read; the last page is derived from the total and the page size. |
+| `TableDisplayOptions.selectable`, `sortColumn`, `sortDirection`; `Column.formatOptions`, `DenseTableColumnDef.formatOptions`; `Pagination.lastPage`, `DenseTablePagination.lastPage` | Table display options and format options are not read; the last page is derived from the total and the page size. |
 | `ActivityTimelineBlockData.limit` | The client renders every entry it receives. |
-| `StatusStripBlockData.tone` | Not read. |
 | `Identity.roles`, `SharedAuth.roles` | The client reads capabilities, not roles. |
 
 `PageContract.notifications` is rendered: each entry becomes a toast, the same toast as a flash message.
@@ -245,4 +324,4 @@ The open-source React client (`@middag-io/react`) reads most of the wire. A test
 
 The contract does not guarantee that a particular host or client renders every block type, layout or shell; that is the client registry's job. Rendering, HTTP transport and host wiring live in `middag-io/framework`, the host adapters and the client. See [Page composition contract](./composition-levels-and-capabilities) for the builder levels and [ui architecture](../../explanation/ui/architecture) for the package boundaries.
 
-Verified against `middag-php-ui@f3f714b` (tag `v1.14.0`, release 1.14.0) on 2026-11-23.
+Verified against `middag-php-ui@e179d66` (tag `v2.0.0-rc.5`) and `@middag-io/react` `0.54.0` on 2026-12-03.
