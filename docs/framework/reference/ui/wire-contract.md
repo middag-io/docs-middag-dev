@@ -303,7 +303,7 @@ On the client, `@middag-io/ui-contracts` keeps the control enums strict and lets
 
 ## What the Community client renders
 
-The open-source React client (`@middag-io/react`, as of `0.54.0`) reads most of the wire. A test in its repository fails when a key of the published schemas is neither read nor listed as ignored. These are the keys it does not render today, with the reason:
+The open-source React client (`@middag-io/react`, as of `0.55.0`) reads most of the wire. A test in its repository fails when a key of the published schemas is neither read nor listed as ignored. These are the keys it does not render today, with the reason:
 
 | Key | Reason |
 | --- | --- |
@@ -314,7 +314,7 @@ The open-source React client (`@middag-io/react`, as of `0.54.0`) reads most of 
 | `PageContract.version` | The client validates the shape and does not branch on the version. |
 | `BlockDescriptor.deferred` | The client reads `meta.lazyProp`, not the flag. |
 | `NavigationNode.drilldown` | A hint for the client shell; the Community shells do not read it. |
-| `TableDisplayOptions.selectable`, `sortColumn`, `sortDirection`; `Column.formatOptions`, `DenseTableColumnDef.formatOptions`; `Pagination.lastPage`, `DenseTablePagination.lastPage` | Table display options and format options are not read; the last page is derived from the total and the page size. |
+| `TableDisplayOptions.selectable`, `searchable`, `sortColumn`, `sortDirection`; `Column.formatOptions`, `DenseTableColumnDef.formatOptions`; `Pagination.lastPage`, `DenseTablePagination.lastPage` | Table display options and format options are not read; the last page is derived from the total and the page size. |
 | `ActivityTimelineBlockData.limit` | The client renders every entry it receives. |
 | `Identity.roles`, `SharedAuth.roles` | The client reads capabilities, not roles. |
 
@@ -324,4 +324,4 @@ The open-source React client (`@middag-io/react`, as of `0.54.0`) reads most of 
 
 The contract does not guarantee that a particular host or client renders every block type, layout or shell; that is the client registry's job. Rendering, HTTP transport and host wiring live in `middag-io/framework`, the host adapters and the client. See [Page composition contract](./composition-levels-and-capabilities) for the builder levels and [ui architecture](../../explanation/ui/architecture) for the package boundaries.
 
-Verified against `middag-php-ui@e179d66` (tag `v2.0.0-rc.5`) and `@middag-io/react` `0.54.0` on 2026-12-03.
+Verified against `middag-php-ui@e179d66` (tag `v2.0.0-rc.5`) and `@middag-io/react` `0.55.0` on 2026-12-03.
