@@ -17,8 +17,8 @@ The automated checks that keep the OSS libraries free of proprietary code and of
 | No host adapter directory inside the framework                                               | `framework`                                    | framework architecture test                                            |
 | Each adapter talks to one host only                                                          | `moodle`, `wordpress`                          | each adapter's architecture tests (to be added)                        |
 | The demo imports no host API                                                                 | `demo-standalone`                              | demo architecture test (to be added)                                   |
-| A runtime package or an imported namespace stays inside the library's allowlist              | a library that enables the check               | [`php-oss-purity-check`](#allowlist-purity-check)                      |
-| An `@api` symbol does not break against the stable baseline                                  | a library that enables the check               | the [`bc-check`](#backward-compatibility-check) input of `php-library-check` |
+| A runtime package or an imported namespace stays inside the library's allowlist              | `ui`                                           | [`php-oss-purity-check`](#allowlist-purity-check)                      |
+| An `@api` symbol does not break against the stable baseline                                  | `ui` (`bc-report` job)                         | the [`bc-check`](#backward-compatibility-check) input of `php-library-check` |
 | No workflow change lands while a release is pending                                          | a library released by release-please           | the [release guards](#release-guards)                                  |
 
 Rules:
@@ -64,7 +64,7 @@ The gates below are components of [`middag-io/actions`](https://github.com/midda
 | Release guard 2: detection        | `release-please`, [`release-please-v1.5.0`](https://github.com/middag-io/actions/releases/tag/release-please-v1.5.0)         | `check-blocked-releases` (default `true`)     | the release job, when a merged Release PR cannot get its release because a workflow changed |
 | Version check                     | `php-version-family-check`, [`php-version-family-check-v1.4.0`](https://github.com/middag-io/actions/releases/tag/php-version-family-check-v1.4.0) | the release window variable ([Platform](./platform#ci)) | a commit type that the release window does not allow                                       |
 
-The libraries call `php-library-check` as a step of their own workflow ([recipe per library](./platform#recipe-per-library)). Moving a library to the reusable workflow, or adding a gate to its workflow, is a change to that library's CI; until then, its required checks are the ones its own workflow defines.
+`ui` calls the reusable workflow, with the allowlist purity check and release guard 1, plus a `schema-compat` job for its wire contract and a `bc-report` job outside its required check. The other libraries call `php-library-check` as a step of their own workflow and adopt the reusable workflow in their own CI changes ([recipe per library](./platform#recipe-per-library)); until then, their required checks are the ones their own workflow defines.
 
 ### Allowlist purity check
 
@@ -74,6 +74,7 @@ The libraries call `php-library-check` as a step of their own workflow ([recipe 
 - Every `use` import and every fully qualified name in the PHP sources (`source-directories`, default `src, classes`) must be in the library's own namespace, a PHP namespace, or a namespace declared by the `autoload` of an allowed package in `composer.lock`. Global names (no namespace separator) are never checked.
 - `allowed-namespaces` lists the namespaces of a host API that is not a Composer package (the classes of the host an adapter adapts). It allows those namespaces in the sources only; it never widens the `composer.json` and `composer.lock` checks.
 - The scan reads code only: strings, heredocs, nowdocs and comments are skipped; attributes are code.
+- `ui` has no runtime dependency, so its allowlist names only `middag-io/ui`: a new runtime package must be added to the list first.
 - An empty `allowed-packages` fails. In the reusable workflow the purity job runs by default; `purity: false` is the only opt-out, and it is an explicit choice in the caller.
 
 Unlike the cross-repository job in [OSS purity](#oss-purity), this check runs on the library's own pull request, so a dependency or import outside the allowlist is caught before it merges.
