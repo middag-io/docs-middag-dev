@@ -32,7 +32,8 @@ function handle(req, res) {
   const [repo, ...rest] = url.pathname.slice(1).split('/')
   const files = PAYLOAD[repo]
   const keys = Object.keys(files ?? {})
-  if (files && url.searchParams.get('list') === 'true') {
+  // The real proxy answers a listing of an unknown repo with 200 [], not 404.
+  if (url.searchParams.get('list') === 'true') {
     if (rest.length === 0) {
       const prefix = url.searchParams.get('prefix') ?? ''
       return json(
@@ -161,4 +162,24 @@ test('public build: a non-public, non-loopback proxy is refused', async (t) => {
   })
   assert.notEqual(run.code, 0)
   assert.match(run.stderr, /public target guard: https:\/\/docs-proxy\.middag\.io is not a public/)
+})
+
+test('declared xref that the proxy does not publish fails the prebuild', async (t) => {
+  const out = tempDir(t)
+  const run = await runPrebuild('hub.config.xref-missing.json', out)
+  assert.notEqual(run.code, 0)
+  assert.match(run.stderr, /declared xref channel\(s\) not published on the proxy/)
+  assert.match(run.stderr, /lib-missing "latest" \(xref\)/)
+})
+
+test('missingChannels checks only the repos that declare xref', async () => {
+  const { missingChannels } = await import('../scripts/fetch-injected-docs.mjs')
+  const config = {
+    repos: {
+      'docs-only': { label: 'Docs', channels: ['latest'] },
+      'with-xref': { label: 'Xref', channels: ['latest', '0.20.x'], kinds: ['docs', 'xref'] },
+    },
+  }
+  const result = { repos: { 'with-xref': { channels: [{ selector: 'latest' }] } } }
+  assert.deepEqual(missingChannels(config, result), ['with-xref "0.20.x" (docs, xref)'])
 })
