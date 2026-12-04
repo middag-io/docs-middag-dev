@@ -12,5 +12,8 @@
   },
   "lib-xref-only": {
     "xref/2.1.0/index.html": "<!doctype html><html><body><a href=\"/namespaces/default.html\">API</a></body></html>\n"
+  },
+  "lib-docs-no-xref": {
+    "docs/1.0.0/index.md": "# Docs without xref\n"
   }
 }
