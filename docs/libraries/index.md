@@ -15,3 +15,6 @@ The policy of the MIDDAG PHP libraries. There are two kinds of library:
 - **[Platform](./reference/platform)**: the PHP and Symfony values every library declares, the floor rule and the CI recipe of each library.
 - **[Documentation publication](./reference/publication)**: where the documentation of each library and product lives.
 - **[Guards](./reference/guards)**: the automated checks that keep the OSS libraries free of proprietary code and of host code.
+- **[Documentation minimum](./reference/documentation-minimum)**: the six items of the minimum documentation level, tracked per library and per boilerplate.
+- **[Boilerplates](./reference/boilerplates)**: the Moodle and WordPress starter plugins.
+- **Family pages**: [Ports and host adapters](./reference/ports-and-host-adapters), [Security defaults](./reference/security-defaults), [Works like Symfony](./reference/works-like-symfony), [Coming from Laravel](./reference/coming-from-laravel) and [Adapter capabilities](./reference/adapter-capabilities).

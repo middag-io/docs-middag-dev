@@ -11,7 +11,7 @@ A platform-agnostic PHP framework for building business domains that do not depe
 See [Architecture](./architecture) for the four pillars, the OSS × proprietary boundary, the concern-first 3-tier layout, the bridge contracts, and the Active-Record / Eloquent compatibility matrix. See [Bootstrap](./bootstrap-lifecycle) for the boot phases, what the kernel provides at boot, and the bridge contracts an adapter implements.
 
 ::: info Status: in progress
-This page states the `2.x` line of the library family. Support starts at `2.0.0`; earlier releases are pre-stable and unsupported. One part is still in progress: the generated reference of the `@api` surface, marked below.
+This page states the `2.x` line of the library family. Support starts at `2.0.0`. One part is still in progress: the generated reference of the `@api` surface, marked below.
 :::
 
 ## Who it is for
@@ -121,11 +121,13 @@ The records live in the repository, in [`docs/decisions`](https://github.com/mid
 
 ## Open source and MIDDAG
 
-The framework, the Moodle and WordPress adapters, `middag-io/ui` and `middag-io/demo-standalone` are open source under Apache-2.0 — the generic plumbing, free, forever. Governed event delivery, the governed job record (attempt history, correlation, deduplication and audit), an EAV query engine and multi-tenancy live in MIDDAG's internal (proprietary, not free) libraries, built on top of this OSS and opt-in; product features live in the products. See [OSS and internal libraries](./architecture#oss-and-internal-libraries). The framework never imports the proprietary layer; the dependency only ever points downward.
+The MIDDAG Framework is the open-source initiative that underpins MIDDAG products. The products ship their own plug-and-play features, supported by MIDDAG and extensible by customers. After `2.0.0`, the libraries meet new needs additively, in MINOR releases, without breaking the v2 contracts.
+
+The framework, the Moodle and WordPress adapters, `middag-io/ui` and `middag-io/demo-standalone` are open source under Apache-2.0: the generic plumbing. Governed event delivery, the governed job record (attempt history, correlation, deduplication and audit), an EAV query engine and multi-tenancy live in MIDDAG's internal (proprietary, not free) libraries, built on top of this OSS and opt-in; product features live in the products. See [OSS and internal libraries](./architecture#oss-and-internal-libraries). The framework never imports the proprietary layer; the dependency only ever points downward.
 
 ## Licensing note
 
-Apache-2.0. Support starts at `2.0.0`, the first stable release of the library family: from there a MINOR never breaks, and a removal leaves only in a MAJOR, deprecated first where possible. Earlier releases are pre-stable and unsupported. The rules and the compatibility matrix are in [Versioning and compatibility](/libraries/reference/versioning-and-compatibility); the public surface is listed in [`API-STABILITY.md`](https://github.com/middag-io/middag-php-framework/blob/main/API-STABILITY.md).
+Apache-2.0. Support starts at `2.0.0`, the first stable release of the library family: from there a MINOR never breaks, and a removal leaves only in a MAJOR, deprecated first where possible. The rules and the compatibility matrix are in [Versioning and compatibility](/libraries/reference/versioning-and-compatibility); the public surface is listed in [`API-STABILITY.md`](https://github.com/middag-io/middag-php-framework/blob/main/API-STABILITY.md).
 
 ## Contributing
 

@@ -9,7 +9,9 @@
           "reference/versioning-and-compatibility",
           "reference/platform",
           "reference/publication",
-          "reference/guards"
+          "reference/guards",
+          "reference/documentation-minimum",
+          "reference/boilerplates"
         ],
         "labels": [
           {
@@ -27,6 +29,47 @@
           {
             "file": "reference/guards",
             "label": "Guards"
+          },
+          {
+            "file": "reference/documentation-minimum",
+            "label": "Documentation Minimum"
+          },
+          {
+            "file": "reference/boilerplates",
+            "label": "Boilerplates"
+          }
+        ]
+      },
+      {
+        "label": "Family Pages",
+        "order": 1,
+        "files": [
+          "reference/ports-and-host-adapters",
+          "reference/security-defaults",
+          "reference/works-like-symfony",
+          "reference/coming-from-laravel",
+          "reference/adapter-capabilities"
+        ],
+        "labels": [
+          {
+            "file": "reference/ports-and-host-adapters",
+            "label": "Ports and Host Adapters"
+          },
+          {
+            "file": "reference/security-defaults",
+            "label": "Security Defaults"
+          },
+          {
+            "file": "reference/works-like-symfony",
+            "label": "Works Like Symfony"
+          },
+          {
+            "file": "reference/coming-from-laravel",
+            "label": "Coming from Laravel"
+          },
+          {
+            "file": "reference/adapter-capabilities",
+            "label": "Adapter Capabilities"
           }
         ]
       }
