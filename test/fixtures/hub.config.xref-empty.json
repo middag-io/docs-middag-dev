@@ -1,0 +1,9 @@
+{
+  "repos": {
+    "lib-docs-no-xref": {
+      "label": "Docs without xref",
+      "channels": ["latest"],
+      "kinds": ["docs", "xref"]
+    }
+  }
+}

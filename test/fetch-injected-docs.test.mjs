@@ -183,3 +183,12 @@ test('missingChannels checks only the repos that declare xref', async () => {
   const result = { repos: { 'with-xref': { channels: [{ selector: 'latest' }] } } }
   assert.deepEqual(missingChannels(config, result), ['with-xref "0.20.x" (docs, xref)'])
 })
+
+test('a docs+xref channel that resolves without xref files fails the prebuild', async (t) => {
+  const out = tempDir(t)
+  const run = await runPrebuild('hub.config.xref-empty.json', out)
+  assert.notEqual(run.code, 0)
+  assert.match(run.stderr, /lib-docs-no-xref/)
+  assert.match(run.stderr, /no xref files/)
+  assert.ok(!existsSync(join(out, 'injected', 'lib-docs-no-xref')))
+})
