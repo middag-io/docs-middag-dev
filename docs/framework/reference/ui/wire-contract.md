@@ -29,7 +29,9 @@ A `PageContract` is built from five layers:
 | Regions | `layout.regions` | Named slots, each an ordered list of blocks. `CrudBuilder` uses `content`, and `aside` for `show`. |
 | Blocks | `BlockDescriptor` | A typed widget: `type`, `key`, `data`, with optional `variant`, `title`, `subtitle`, `actions`, `meta`, `poll`, `deferred` and `remember`. |
 
-`entities` maps an entity type to a route pattern; blocks resolve entity references against it. `{id}` in a pattern is the placeholder for the entity id, for example `{"user": "/users/{id}"}`.
+`entities` maps an entity type to a route pattern; blocks resolve entity references against it. `{id}` in a pattern is the placeholder for the entity id, for example `{"user": "/users/{id}"}`. `PageBuilder::entities()` and `CrudBuilder::entities()` set the map, and each pattern goes through the [URL scheme guard](#url-fields) when it is set.
+
+Every block method of `BlockBuilder`, `RegionBuilder` and `RegionBuilderInterface` takes an optional last parameter `title` (a string or a [`Translatable`](#opaque-data)), which fills the block `title`.
 
 `help` (`{title, body, learnMore?}`) and `inspector` (an [`InspectorDescriptor`](https://github.com/middag-io/middag-php-ui/blob/main/src/Inspector/InspectorDescriptor.php): `endpoint`, a `width` in pixels and an optional `poll`) carry the page help and the inspector; `PageBuilder::build()` fills them from `help()` and `inspector()`.
 
@@ -78,6 +80,13 @@ The value of a field travels in the `form_panel` `values` map, under the field `
 | `autocomplete` | One string, the value of one of `props.options`. No free text and no remote search (that is `entity_picker`); a value outside the options is kept and shown as is. | `''` |
 | `duration` | Whole seconds, an integer `>= 0`. `props.units` (a non-empty list) and `props.defaultUnit` are unit sizes in seconds, each an integer `>= 1`, for example `[60, 3600, 86400]` and `60`. | `null` |
 
+### Submission and validation
+
+- An optional field left empty is sent as `null` or omitted, never as `''` in JSON. An implementation of [`FormInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/Contract/FormInterface.php) reads a missing key and `null` the same way.
+- `FormInterface::validated()` returns only the keys the form schema declares, flattened across sections and groups. A key the payload carried and the schema does not declare is never returned.
+- [`FieldConstraints`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FieldConstraints.php) (`required`, `min`, `max`, `minLength`, `maxLength`, `pattern`, `step`) are HTML5-style hints for the client. They do not map the constraints of any server-side validator, and `ui` validates nothing: the server validates the submission on its own terms.
+- A `pattern`, in `FieldConstraints` and in the `validation` prop of a field ([`FormFieldValidation`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FormFieldValidation.php)), is a regular expression without delimiters or flags, written in the common ECMAScript/PCRE subset: the same rule as the `matches` operator of a [condition](#conditions). The client tests it against the whole field value. A pattern with delimiters or flags, such as `/^a$/i`, is not part of the contract.
+
 ### Conditions
 
 A field shows, hides or enables itself with a [`FormCondition`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FormCondition.php): `{field, operator, value}`, all three required. `operator` takes every value of the server-side `ConditionOperator`, so a condition built on the server keeps its operator on the client:
@@ -89,6 +98,8 @@ A field shows, hides or enables itself with a [`FormCondition`](https://github.c
 | `gt`, `gte`, `lt`, `lte` | A numeric string; the client compares both sides as numbers. |
 | `truthy`, `falsy`, `exists`, `empty` | No operand: the server sends `""` and the client ignores it. |
 | `matches` | An ECMAScript-compatible regular expression pattern, without delimiters or flags. |
+
+Every field prop key is camelCase. A field's props carry its conditions under `visibleWhen`, `hiddenWhen`, `requiredWhen` and `disabledWhen`; a conditional row action carries `visibleWhen`, `disabledWhen`, `loadingWhen` and `disabledReasonField`.
 
 `value` is a string or a list of strings, so a server value of another type is sent as a string. As on the PHP server, a field value is falsy when PHP casts it to `false` (`null`, `false`, `0`, `0.0`, `'0'`, `''` or `[]`) and truthy otherwise, and it is empty when it is `null`, `''` or `[]`. The operator set is a closed control enum: it grows only in a MAJOR.
 
@@ -125,7 +136,7 @@ A [`Confirmation`](https://github.com/middag-io/middag-php-ui/blob/main/src/Acti
 The contract carries authorization and translation as data and never resolves them:
 
 - **Authorization.** `Action`, `NavigationNode` and `CrudBuilder` accept a `capability` string. It is an opaque token that the host adapter maps to its own permission check. The tokens the current user holds travel as a list of strings in the `auth` slot of the [shared props](#shared-props) (`SharedAuth.capabilities`).
-- **Translation.** [`Translatable`](https://github.com/middag-io/middag-php-ui/blob/main/src/Shared/ValueObject/Translatable.php) serializes a `key`, a host i18n `domain` and optional `params`. The client resolves it with the host's i18n tool. Entity data stays a plain string; the client tells the two apart by type (object to resolve, string to print).
+- **Translation.** [`Translatable`](https://github.com/middag-io/middag-php-ui/blob/main/src/Shared/ValueObject/Translatable.php) serializes a `key`, a host i18n `domain` and optional `params`. The client resolves it with the host's i18n tool. `params` is keyed by the bare placeholder name, without delimiter: `count`, never `%count%` or `{{ count }}`. The client puts its own delimiter around the name when it interpolates. Entity data stays a plain string; the client tells the two apart by type (object to resolve, string to print).
 
 Navigation is built through [`NavigationRegistryInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Navigation/Contract/NavigationRegistryInterface.php): modules register groups, sections and items during boot, and the registry filters by capability and serializes the tree for the client. Hosts register against the registry instead of exposing their own navigation callbacks. `build()` returns a [`NavigationTree`](#navigation-tree) value object. See [Navigation registry](#navigation-registry) for what each registration takes.
 
@@ -141,16 +152,18 @@ Navigation is built through [`NavigationRegistryInterface`](https://github.com/m
 | --- | --- | --- |
 | `auth` | [`SharedAuth`](https://github.com/middag-io/middag-php-ui/blob/main/src/Shared/ValueObject/SharedAuth.php) | The authenticated user, as one flat object: the `Identity` keys `id` (string), `name`, and optional `email`, `avatarUrl` and `roles` (a list of strings, omitted when empty); then `capabilities` (a list of strings, always emitted) and an optional `logoutUrl`. `id`, `name` and `capabilities` are required. |
 | `theme` | [`SharedTheme`](https://github.com/middag-io/middag-php-ui/blob/main/src/Shared/ValueObject/SharedTheme.php) | An optional `appearance` (`ThemeMode`: `light`, `dark`, `system`) and `strings`, a map of string overrides for the client, always emitted and `{}` when empty. |
-| `flash` | [`FlashMessages`](https://github.com/middag-io/middag-php-ui/blob/main/src/Shared/ValueObject/FlashMessages.php) | One-shot messages for the next render: a flat map with at most one string per key. The only keys are `success`, `error`, `info` and `warning`. |
+| `flash` | [`FlashMessages`](https://github.com/middag-io/middag-php-ui/blob/main/src/Shared/ValueObject/FlashMessages.php) | One-shot messages for the next render: a map from level to a non-empty list of strings, for example `{"success": ["Saved."]}`. The only levels are `success`, `error`, `info` and `warning`; a level never carries a bare string. |
 | `errors` | [`FormErrors`](#form-errors) or [`FormErrorBags`](#error-bags) | The validation errors of the current request. |
-| `csrf_token` | string | A CSRF token. |
+| `csrfToken` | string | A CSRF token. |
 | `locale` | string | The current locale. |
 | `scope` | object | An open object that describes the current scope. Always emitted, `{}` when empty. |
 | `navigation` | [`NavigationTree`](#navigation-tree) | The navigation payload. |
 
 `ui` defines these shapes only. Which values a host puts in each slot is up to the host adapter.
 
-`FlashMessages` emits only the keys that carry text: a `null`, empty or whitespace-only value is dropped, and an empty set serializes to `{}`. `FlashMessages::fromArray()` builds the set from a raw map, such as a session flash bag; it drops keys other than the four above and values that are not strings, instead of rejecting them.
+`FlashMessages` emits only the levels that carry text: an item that is not a string, or is empty or whitespace-only, is dropped, a level left with no item is omitted, and an empty set serializes to `{}`. `FlashMessages::fromArray()` takes the array a session flash bag returns for all levels (`array<string, list<string>>`) as it is. It drops keys other than the four levels and a level that is not an array, and it reindexes each level in order; none of this is rejected. The text is data: `ui` neither interprets nor escapes it, and the client escapes it on render.
+
+Every shared prop key is camelCase. A host-defined key may be namespaced with dots, such as `middag.licensing`; the schema checks the key names with `propertyNames`.
 
 ### Navigation tree
 
@@ -162,7 +175,7 @@ Navigation is built through [`NavigationRegistryInterface`](https://github.com/m
 | `activeKey` | The dot-notation key of the active node. The empty string `''` means that no node is active. |
 | `footer` | The secondary list of `NavigationNode`, shown at the bottom. |
 
-The constructor rejects a `tree` or `footer` that is not a list of `NavigationNode`. A `NavigationNode` requires `key` and `label` (a string or a [`Translatable`](#opaque-data)) and has the optional `icon`, `href`, `badge`, `children` and the flags `active`, `drilldown`, `collapsible` and `defaultOpen` (emitted only when true). It also has four optional fields, each omitted when unset: `entityType` (a string), `badgeEmphasis` (an [`Emphasis`](#visual-vocabularies): how strongly the badge stands out), `tone` (a [`Tone`](#visual-vocabularies): the semantic colour of the node) and `target` (an HTML link target, such as `_blank`). The constructor rejects an `href` whose scheme is `javascript:`, `data:` or `vbscript:` with an `InvalidArgumentException`.
+The constructor rejects a `tree` or `footer` that is not a list of `NavigationNode`. A `NavigationNode` requires `key` and `label` (a string or a [`Translatable`](#opaque-data)) and has the optional `icon`, `href`, `badge`, `children` and the flags `active`, `drilldown`, `collapsible` and `defaultOpen` (emitted only when true). It also has four optional fields, each omitted when unset: `entityType` (a string), `badgeEmphasis` (an [`Emphasis`](#visual-vocabularies): how strongly the badge stands out), `tone` (a [`Tone`](#visual-vocabularies): the semantic colour of the node) and `target` (an HTML link target, such as `_blank`). The constructor rejects an `href` whose scheme is `javascript:`, `data:` or `vbscript:` with an `InvalidArgumentException`, as every [URL field](#url-fields) does.
 
 ### Navigation registry
 
@@ -196,7 +209,7 @@ $registry->group('audience', Translatable::of('nav.audience', 'app'), icon: 'use
 - a [`FieldMessage`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FieldMessage.php): `{message, key, domain, params?}`;
 - a list whose entries are strings or `FieldMessage` objects.
 
-A `FieldMessage` carries the message the server already resolved (`message`, which the client can print as is) next to the translation `key`, the host i18n `domain` and the placeholder `params`, so a client that owns the translations can render the message in the user's language. `params` is a map keyed by placeholder name and is omitted when empty; a non-empty list is rejected. Clients must accept the object form.
+A `FieldMessage` carries the message the server already resolved (`message`, which the client can print as is) next to the translation `key`, the host i18n `domain` and the placeholder `params`, so a client that owns the translations can render the message in the user's language. `params` is a map keyed by the bare placeholder name, without delimiter (`count`, not `%count%` or `{{ count }}`), and is omitted when empty; a non-empty list is rejected. Clients must accept the object form.
 
 The reserved key `_` carries errors for the whole form, and dotted keys such as `address.zip` target nested fields. The map always serializes as a JSON object: an empty set is `{}`, and numeric field names such as `0` and `1` stay object keys. The same shape types the `errors` of the shared props and of an `ActionResult`; `ActionResult` omits `errors` when there are none.
 
@@ -205,6 +218,16 @@ The reserved key `_` carries errors for the whole form, and dotted keys such as 
 [`FormErrorBags`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/FormErrorBags.php) maps a bag name to a `FormErrors`. The `errors` shared prop carries it instead of a flat `FormErrors` when the request named an error bag with the `X-Inertia-Error-Bag` header, so several forms on one page keep their errors apart. Bag names must not be empty, and the map always serializes as a JSON object.
 
 The wire does not say which of the two shapes it carries. The client that sent the header reads `errors[bag]`, and any other client reads the map as flat. In the schema, the `errors` slot is `anyOf [FormErrors, FormErrorBags]`.
+
+### URL fields
+
+Every URL field of the contract refuses the `javascript:`, `data:` and `vbscript:` schemes. The builder or value object that receives the URL throws an `InvalidArgumentException`, so an unsafe URL never reaches the wire. URL fields are:
+
+- the keys `href`, `url` and `endpoint`, and any key that ends in `Href`, `Url` or `Endpoint` (such as `rowHref`, `loadMoreHref`, `ctaHref`, `avatarUrl`, `logoutUrl`, `lottieUrl`);
+- `redirect` and `learnMore`;
+- the route patterns of `entities`.
+
+Loose block data is checked at any depth when the block is built, through the block and the region builders alike. The check ignores case, whitespace and control characters, as a browser does when it reads a scheme, so ` JaVaScRiPt:x` is refused too. Any other value passes: a path, a relative URL, `https:`, `mailto:` and other schemes. The guard names what is unsafe; it is not an allow-list. What else `ui` leaves to the host and the client is in [Security defaults](/libraries/reference/security-defaults#ui).
 
 ### Empty maps
 
@@ -279,6 +302,8 @@ Where PHP encodes an empty map as `[]`, these payloads accept an empty list too:
 | `tests/Schema/SchemaCoverageTest.php` | Every registered type exposes a schema, so a new wire type cannot ship without one. |
 | `tests/Schema/SchemaRoundtripTest.php` | Serializer output validates against the schema, including required keys and discriminator strictness. |
 | `tests/Envelope/ContractEnvelopeInterfaceTest.php` | Page and fragment share one version constant. |
+| `tests/Architecture/EnumPolicyTest.php` | Every enum of the schema carries `x-enum-policy`, and the annotation agrees with `API-STABILITY.md`. |
+| `tests/Architecture/UrlSchemeGuardTest.php` | Every URL key of the schema has a probe that refuses an unsafe scheme, so a new URL field without the guard fails. |
 
 ## Evolution rules
 
@@ -290,7 +315,7 @@ The wire JSON follows the same SemVer rules as the PHP `@api` surface ([`API-STA
 
 ### Enum evolution
 
-Whether an enum can grow in a MINOR depends on what the client does with a value it does not know. [`API-STABILITY.md`](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#enum-evolution-on-the-wire) classifies every enum on the wire.
+Whether an enum can grow in a MINOR depends on what the client does with a value it does not know. [`API-STABILITY.md`](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#enum-evolution-on-the-wire) classifies every enum on the wire, and the published schema carries the same class on each enum as `x-enum-policy`: `open` for the first group below, `control` for the second. A client or a compatibility check can read the policy from the schema instead of from this table.
 
 | Group | Enums | Unknown value on the client | Add a value | Remove or rename a value |
 | --- | --- | --- | --- | --- |
