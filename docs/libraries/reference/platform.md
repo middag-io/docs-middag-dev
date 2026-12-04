@@ -4,7 +4,7 @@ title: 'Platform'
 
 # Platform
 
-The platform every library of the open-source MIDDAG PHP family declares, when its PHP floor rises, and how CI proves it. This page states every platform rule a consumer of the libraries relies on. The family policy itself (versions, releases, windows and compatibility) has one normative copy, [Versioning and compatibility](./versioning-and-compatibility), which each library links to instead of repeating it. Related: [Versioning and compatibility](./versioning-and-compatibility), [Guards](./guards).
+The platform every library of the open-source MIDDAG PHP family declares, when its PHP floor rises, and how CI proves it. This page states every platform rule a consumer of the libraries relies on. The family policy itself (versions, releases, windows and compatibility) has one normative copy, [Versioning and compatibility](./versioning-and-compatibility), which each library links to instead of repeating it. Related: [Versioning and compatibility](./versioning-and-compatibility), [Guards](./guards) (with the [shared CI gates](./guards#shared-ci-gates) and their release tags).
 
 ## Declared platform
 
@@ -44,8 +44,8 @@ Each library's CI runs these jobs on every pull request and on `main`.
 | -------------------- | ------------- | --------------- | ------------------------------------------------------------------------------------------- |
 | Library check        | 8.3, 8.4, 8.5, 8.6 | kept (`8.3.0`)  | Lint, static analysis, code style, Rector dry run, audit and tests                          |
 | `highest`            | 8.4, 8.5, 8.6 | removed         | Installs the highest versions the range allows and runs the tests                           |
-| `lowest`             | 8.3           | removed         | Installs the lowest versions the range allows and runs the tests; in a library with Symfony components it asserts that they resolve to 7.x (`ui` has no such job) |
-| Version check        | —             | —               | `php-version-family-check`: reads the pull request title and commits against the release window of the library's repository (the repository variable `PHP_LIBS_OPEN_RELEASE`) and fails a commit type the window does not allow. See [Releases](./versioning-and-compatibility#releases) |
+| `lowest`             | 8.3           | removed         | Installs the lowest versions the range allows and runs the tests; in a library with Symfony components it asserts that they resolve to 7.x (`ui`, with no Symfony component, makes no such assertion) |
+| Version check        | —             | —               | [`php-version-family-check`](https://github.com/middag-io/actions/releases/tag/php-version-family-check-v1.4.0): reads the pull request title and commits against the release window of the library's repository (the repository variable `PHP_LIBS_OPEN_RELEASE`) and fails a commit type the window does not allow. See [Releases](./versioning-and-compatibility#releases) |
 
 The `highest` job:
 
@@ -54,7 +54,7 @@ The `highest` job:
 - in a library with no Symfony component (`ui`), makes no Symfony assertion: its `expect-majors` is empty. The job still runs on 8.4, 8.5 and 8.6 without the pin; it proves only the PHP range;
 - runs the library's test suite (the demo leaves out its `api-coverage` group in this job).
 
-The library check and the `highest` job come from the shared PHP library check of `middag-io/actions` (`php-library-check`), a composite action called as a step. The PHP matrix lives in the library's own workflow, and each matrix cell passes its `php-version` to the action. The `highest` run calls the same action again on PHP 8.4, 8.5 and 8.6: a second job (`php-library-check-highest`) in most libraries, extra entries of the same matrix in `ui`. It uses these inputs:
+The library check and the `highest` job come from the shared PHP library check of `middag-io/actions` (`php-library-check`), a composite action called as a step. The PHP matrix lives in the library's own workflow, and each matrix cell passes its `php-version` to the action. The `highest` run calls the same action again on PHP 8.4, 8.5 and 8.6: a second job (`php-library-check-highest`) in a library that calls the action as a step, the `highest` job of the [reusable workflow](#reusable-workflow) in `ui`. It uses these inputs:
 
 | Input                 | Value in the `highest` call | Effect                                                                                                 |
 | --------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -65,11 +65,11 @@ The library check and the `highest` job come from the shared PHP library check o
 
 ### Recipe per library
 
-Every library runs the library check on `["8.3", "8.4", "8.5", "8.6"]` and the `highest` job at least on `["8.4", "8.5", "8.6"]`. The table lists what differs.
+Every library runs the library check on `["8.3", "8.4", "8.5", "8.6"]` and the `highest` job at least on `["8.4", "8.5", "8.6"]`. `ui` runs both in the full matrix of the reusable workflow (its Release PR, its weekly schedule and a manual run); its other pull requests and its pushes run PHP 8.3 and 8.4 plus `lowest`. The table lists what differs.
 
 | Library                      | Call form                                                                                                                              | `expect-majors` of `highest`                                    | Own jobs, next to the shared check                                                                                                                  |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `middag-php-ui`              | composite action in a PHP matrix job                                                                                                   | empty                                                           | none                                                                                                                                                |
+| `middag-php-ui`              | the reusable workflow `php-library-ci.yml` (job `ci`), pinned to the commit of `php-library-check-v1.6.0`, with the allowlist purity check (`allowed-packages: middag-io/ui`) | empty                                                           | `schema-compat`: compares `schema/*.json` with the latest tag and fails a wire-contract break. `bc-report`: the `@api` report on the Release PR and on `main`, outside `CI required` |
 | `middag-php-framework`       | composite action in a PHP matrix job                                                                                                   | `symfony/dependency-injection:8`, `symfony/http-kernel:8`       | none                                                                                                                                                |
 | `middag-php-moodle`          | composite action in a PHP matrix job                                                                                                   | `symfony/dependency-injection:8`, `symfony/http-client:8`, `symfony/http-foundation:8`, `symfony/messenger:8`, `symfony/psr-http-message-bridge:8`, `symfony/routing:8` | `stan-matrix`: PHPStan against the Moodle stubs of each Moodle version in range (4.5, 5.1, 5.2 and 5.3) and of 5.0, kept while 4.5 is in range (static analysis only, no support promise). `engines`: installs Moodle 4.5 (PHP 8.3) and 5.1, 5.2 and 5.3 (PHP 8.4) on PostgreSQL, MySQL and MariaDB and runs the SQL of every `DbSupport` helper. |
 | `middag-php-wordpress`       | composite action in a PHP matrix job                                                                                                   | `symfony/dependency-injection:8`, `symfony/http-foundation:8`, `symfony/psr-http-message-bridge:8`, `symfony/routing:8` | `wordpress-matrix`: PHPStan against the WordPress stubs of the latest major and the previous one (`~7.1.0` and `~7.0.0`). `wordpress-integration`: the integration suite (`tests/Integration`) on a real WordPress of each supported major (the newest patch of 7.0 and 7.1, checksum verified), on PHP 8.3 with a MySQL 8.4 service. The unit suite runs in the shared check |
@@ -82,6 +82,30 @@ Rules:
 - The demo follows the library recipe: `^8.3`, pin `8.3.0`, its `composer.lock` regenerated at the pin and its Symfony constraints `^7.4 || ^8.1`. It runs the same Symfony jobs as every library; the lock its Docker image ships resolves Symfony 7.4.
 
 The shared check also owns caching: the Composer cache, and the Rector, PHPStan and PHP-CS-Fixer caches through its `tool-cache-paths` input. A library adds no cache step of its own; it passes the directory its tools write to (for example `.cache`), and any other cache it needs is a change to the shared check.
+
+### Reusable workflow
+
+`php-library-check` also ships the reusable workflow `.github/workflows/php-library-ci.yml`, released with the component since [`php-library-check-v1.6.0`](https://github.com/middag-io/actions/releases/tag/php-library-check-v1.6.0). It composes the shared components into the whole CI of one library, so a library calls one workflow instead of copying the jobs. A caller references it with the tags of `php-library-check`, by full commit SHA with the tag as a comment. Its plan and gate decisions come from [`php-library-ci-check`](https://github.com/middag-io/actions/releases/tag/php-library-ci-check-v1.0.0).
+
+| Job                   | Runs                                                       | What it does                                                                                                   |
+| --------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `plan`                | always                                                     | Checks the JSON lists of PHP versions and that `static-checks-php` is in the matrix                            |
+| `changes`             | always                                                     | Tells a pull request that changes only files matching `docs-only-paths`                                        |
+| `checks`              | not a docs-only pull request                               | The library check, one job per PHP version; the static checks on `static-checks-php` only                     |
+| `lowest`              | `lowest: true`, not a docs-only pull request               | The lowest dependency versions, on the lowest PHP version of the matrix                                       |
+| `highest`             | `full-matrix: true`, not a docs-only pull request          | The highest dependency versions, platform pin removed, `expect-majors` asserted                               |
+| `purity`              | `purity: true` (default)                                   | The [allowlist purity check](./guards#allowlist-purity-check); fails when `allowed-packages` is empty          |
+| `bc-report`           | `bc-check: true`                                           | The [`@api` backward-compatibility check](./guards#backward-compatibility-check); never part of `ci-required` |
+| `release-tag-pending` | `release-tag-guard: true` (default), on a pull request     | [Release guard 1](./guards#release-guards)                                                                     |
+| `ci-required`         | always                                                     | The aggregator: the one required check of the caller                                                           |
+
+Rules:
+
+- `ci-required` needs every job except `bc-report`. It fails when a needed job failed or was cancelled, or was skipped although its input enables it. A job is accepted as skipped only when an input disables it, or, for `checks`, `lowest` and `highest`, when `changes` reported a docs-only pull request.
+- The matrix has two levels. By default a pull request runs `checks` on `php-versions` plus `lowest`. With `full-matrix: true`, which the caller sets on the Release PR and on a schedule, `checks` runs on `php-versions-full` and `highest` runs too. The workflow never reads the event to choose the level.
+- A workflow whose `ci-required` is a required check has no `paths-ignore` or `paths` on its `pull_request` trigger: a filtered pull request starts no run and the required check never reports. Documentation-only pull requests are handled inside the workflow by `docs-only-paths`, which skips the heavy jobs and still reports `ci-required`.
+- Every job asks for `contents: read` only, and every checkout uses `persist-credentials: false`. The `composer-auth` secret is passed in one explicit line; it is never inherited.
+- `ui` calls the reusable workflow, with the allowlist purity check, and keeps `schema-compat` as a job of its own; its `CI required` needs the `ci` job (the reusable workflow, which gates its own jobs through `ci-required`) and `schema-compat`. The other libraries still call `php-library-check` as a step and adopt the reusable workflow in their own CI changes ([recipe per library](#recipe-per-library)).
 
 ## Release window
 
