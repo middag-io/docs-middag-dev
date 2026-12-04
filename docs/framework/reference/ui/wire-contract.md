@@ -25,11 +25,11 @@ A `PageContract` is built from five layers:
 | --- | --- | --- |
 | Shell | `shell` | The macro frame of the experience, as a string. `PageBuilder` defaults to `product`, the default application frame every client registers; the default is part of the wire contract. |
 | Page | `page` (`PageMeta`) | Screen identity: key, title, subtitle, breadcrumbs and global actions. |
-| Layout | `layout.template` | The structural template, as a string. `PageBuilder` defaults to `stack`; `CrudBuilder` uses `stack`, and `split` for `show`. |
+| Layout | `layout.template` | The structural template, as a string. `PageBuilder` defaults to `stack`; `CrudBuilder` uses `stack`, and `sidebar` for `show`, with the regions `main` and `aside`. |
 | Regions | `layout.regions` | Named slots, each an ordered list of blocks. `CrudBuilder` uses `content`, and `aside` for `show`. |
 | Blocks | `BlockDescriptor` | A typed widget: `type`, `key`, `data`, with optional `variant`, `title`, `subtitle`, `actions`, `meta`, `poll`, `deferred` and `remember`. |
 
-`entities` maps an entity type to a route pattern; blocks resolve entity references against it. `{id}` in a pattern is the placeholder for the entity id, for example `{"user": "/users/{id}"}`. `PageBuilder::entities()` and `CrudBuilder::entities()` set the map, and each pattern goes through the [URL scheme guard](#url-fields) when it is set.
+`entities` maps an entity type to a route pattern; blocks resolve entity references against it. `{id}` in a pattern is the placeholder for the entity id, for example `{"user": "/users/{id}"}`. `PageBuilder::entities()` and `CrudBuilder::entities()` set the map, and each pattern goes through the [URL scheme guard](#url-fields) when it is set. The map must have string keys: a list such as `['/users/{id}']` would serialize as a JSON array, so it is rejected.
 
 Every block method of `BlockBuilder`, `RegionBuilder` and `RegionBuilderInterface` takes an optional last parameter `title` (a string or a [`Translatable`](#opaque-data)), which fills the block `title`.
 
