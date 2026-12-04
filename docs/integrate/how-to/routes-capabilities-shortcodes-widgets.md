@@ -4,7 +4,7 @@ title: 'Routes, capabilities, shortcodes and widgets'
 
 # Routes, capabilities, shortcodes and widgets
 
-How a Moodle extension built on `local_middag` declares HTTP routes, Moodle capabilities, `[middag]` shortcodes and dashboard widgets, and what the plugin does with each declaration today. `middag-io/core` is on its pre-stable `1.x` line; only the curated `@api` types are meant for integrators, and an open enum may gain values, so handle values you do not know. See [Integrating with MIDDAG](/integrate/explanation/overview).
+How a Moodle extension built on `local_middag` declares HTTP routes, Moodle capabilities, `[middag]` shortcodes and dashboard widgets, and what the plugin does with each declaration today. Only the curated `@api` types are meant for integrators, and an open enum may gain values, so handle values you do not know. See [Integrating with MIDDAG](/integrate/explanation/overview).
 
 This guide assumes an extension class that extends `local_middag\base\extension\abstract_extension`. See [Extension contract](/integrate/reference/extension-contract).
 
