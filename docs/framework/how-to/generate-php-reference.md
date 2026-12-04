@@ -82,6 +82,7 @@ The hub copies each declared `xref` channel to `/api/{repo}/{segment}/`, as the 
 
 | Library                | API reference                                          |
 | ---------------------- | ------------------------------------------------------ |
+| `middag-php-ui`        | <a href="/api/middag-php-ui/latest/">Latest</a>        |
 | `middag-php-wordpress` | <a href="/api/middag-php-wordpress/latest/">Latest</a> |
 
 ## Out of scope
