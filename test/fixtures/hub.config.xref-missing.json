@@ -1,0 +1,6 @@
+{
+  "repos": {
+    "lib-clean": { "label": "Clean", "channels": ["latest"], "kinds": ["docs", "xref"] },
+    "lib-missing": { "label": "Missing", "channels": ["latest"], "kinds": ["xref"] }
+  }
+}

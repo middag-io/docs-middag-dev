@@ -75,6 +75,26 @@ export function assertHubKinds(config) {
   }
 }
 
+/**
+ * Channels of the repos that declare the xref kind which resolved to nothing on
+ * the proxy, as `repo "selector" (kinds)`. The hub client only logs and skips
+ * such a channel; this hub refuses it, so a declared API reference never goes
+ * missing from the site with a green build.
+ */
+export function missingChannels(config, result) {
+  const missing = []
+  for (const [repo, entry] of Object.entries(config.repos ?? {})) {
+    if (!(entry?.kinds ?? []).includes('xref')) continue
+    const resolved = new Set((result.repos?.[repo]?.channels ?? []).map((c) => c.selector))
+    for (const selector of entry?.channels ?? []) {
+      if (!resolved.has(selector)) {
+        missing.push(`${repo} "${selector}" (${(entry.kinds ?? ['docs']).join(', ')})`)
+      }
+    }
+  }
+  return missing
+}
+
 async function main() {
   const baseUrl = process.env.DOCS_PROXY_BASE_URL ?? PUBLIC_PROXY_ORIGIN
   const token = process.env.DOCS_PROXY_TOKEN
@@ -104,6 +124,12 @@ async function main() {
     kindDirs: { xref: xrefDir },
     log: (message) => console.log(`[inject] ${message}`),
   })
+  const missing = missingChannels(config, result)
+  if (missing.length > 0) {
+    throw new Error(
+      `declared xref channel(s) not published on the proxy:\n- ${missing.join('\n- ')}`,
+    )
+  }
   const files = Object.values(result.repos).reduce((sum, repo) => sum + repo.files, 0)
   console.log(`[inject] done: ${Object.keys(result.repos).length} repo(s), ${files} file(s).`)
 }
