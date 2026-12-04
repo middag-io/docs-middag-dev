@@ -12,7 +12,38 @@ Which ports each library defines or implements, and how a host adapter binds the
 
 ## framework
 
-`middag-io/framework`: pending — filled by the framework docs batch.
+`middag-io/framework` defines the ports and ships the standalone default of each; a host adapter implements the same contracts and the framework never calls a host API directly. A Symfony contract is the port wherever one fits. Every type carries `@api`, `@internal` or `@experimental`; the matrix in [`API-STABILITY.md`](https://github.com/middag-io/middag-php-framework/blob/main/API-STABILITY.md) says which class each contract is in. The rules are in [FW-015](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-015-hosts-are-adapters-of-framework-ports.md) and [FW-024](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-024-ports-stability-and-conformance-kit.md).
+
+| Class | Rule | Promise | Examples |
+| ----- | ---- | ------- | -------- |
+| A | Common ports: the standalone default and both adapters implement them. | `@api`, a conformance test is required. | `BootstrapInterface`, `ConfigResolverInterface`, `ConnectionAdapterInterface` with `SqlDialectInterface`, `FilesystemInterface`, `AuthenticatorInterface` with `CapabilityCheckerInterface`, `CsrfTokenVerifierInterface`, `ResponseEmitterInterface`, the Symfony mail transport, translator, cache adapter and HTTP client |
+| B | Host-side ports with no standalone default. Two ends make it `@api`; one end makes it `@experimental`. | `@api` or `@experimental`. | `HostEventBridgeInterface`, `ConditionCompilerInterface`, `SchemaBuilderAdapterInterface`, `HostSessionStorage`; one end: `TransactionManagerInterface`, `ComponentNameResolverInterface`, `FacadeLoaderInterface` |
+| C | Services the standalone provides and the host may override. | `@api`. | `PasswordHasherInterface`, `SignatureVerifierInterface`, `SecretRedactorInterface`, `ErrorReporterInterface`, the Messenger transports |
+| D | Concepts both adapters have and the framework has no port for. | `@api` of the adapter that owns it. The framework does not promise portability. | The router, capability registries, settings screens, privacy providers, host CSRF attributes |
+| E | Asymmetric between hosts. | `@experimental`. | `KernelInterface`, `ModuleLoaderInterface`, `ServiceLoaderInterface` |
+
+**Conformance kit.** Each port a host implements has an abstract PHPUnit test case in a `Conformance` namespace inside `src/`, so an adapter's own suite can extend it. The host supplies factories and a few capability answers; the clauses are `final`, so a subclass cannot weaken one.
+
+| Port | Kit class (under `Middag\Framework`) |
+| ---- | ------------------------------------- |
+| Access: authenticator and capability checker | `Http\Security\Conformance\AccessConformanceTestCase`, `AccessInvariantConformanceTestCase`, `UnknownCapabilityDeniesConformanceTestCase` |
+| CSRF token verifier | `Http\Security\Conformance\CsrfTokenVerifierConformanceTestCase` |
+| Host session storage | `Http\Session\Conformance\HostSessionStorageConformanceTestCase` |
+| HTTP client decorator | `Http\Client\Conformance\HttpClientDecoratorConformanceTestCase` |
+| Response emitter | `Http\Conformance\ResponseEmitterConformanceTestCase` |
+| Mail transport | `Mail\Conformance\MailTransportConformanceTestCase` |
+| Cache adapter | `Cache\Conformance\CacheAdapterConformanceTestCase` |
+| Translator | `Translation\Conformance\TranslatorConformanceTestCase` |
+| Connection and dialect | `Database\Conformance\ConnectionDialectConformanceTestCase` |
+| Version tracker | `Database\Conformance\VersionTrackerConformanceTestCase` |
+| Filesystem | `Filesystem\Conformance\FilesystemConformanceTestCase` |
+| Config, maintenance gate, hookfile loader, host context, bootstrap | `Kernel\Conformance\*ConformanceTestCase` |
+| User context, host receiver, host task failure | `Bus\Conformance\*ConformanceTestCase` |
+| Router surface | `Http\Routing\Conformance\RouterSignatureConformanceTestCase` |
+
+The framework runs each kit class against its own defaults in CI, and an adapter release is cut only when its subclasses pass.
+
+**One kernel per product.** A product is the unit with its own composition root. On Moodle and WordPress, each product boots its own kernel, container, facade slot, Model slot and component context, and injects its own `HostComponentContextInterface`. The default slots serve the standalone runtime only. See [FW-016](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-016-statics-as-a-bounded-exception.md).
 
 ## Moodle adapter
 

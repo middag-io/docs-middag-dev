@@ -10,6 +10,11 @@
       "channels": ["latest"],
       "kinds": ["xref"]
     },
+    "middag-php-framework": {
+      "label": "MIDDAG Framework",
+      "channels": ["latest"],
+      "kinds": ["xref"]
+    },
     "middag-php-ui": {
       "label": "MIDDAG UI",
       "channels": ["latest"],
