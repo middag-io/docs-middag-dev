@@ -416,7 +416,8 @@
             "tutorials/ui/getting-started",
             "reference/ui/composition-levels-and-capabilities",
             "reference/ui/design-system-catalog",
-            "reference/ui/wire-contract"
+            "reference/ui/wire-contract",
+            "reference/ui/php-react-map"
           ],
           "labels": [
             {
@@ -442,6 +443,10 @@
             {
               "file": "reference/ui/wire-contract",
               "label": "UI Wire Contract"
+            },
+            {
+              "file": "reference/ui/php-react-map",
+              "label": "PHP-React Map"
             }
           ]
         }
