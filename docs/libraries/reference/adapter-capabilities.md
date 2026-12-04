@@ -12,7 +12,17 @@ What each host adapter supports, in a form that can be compared across hosts. Ea
 
 ## framework
 
-`middag-io/framework`: pending — filled by the framework docs batch.
+`middag-io/framework` is not a host adapter, so it has no capabilities of its own. It defines the questions an adapter answers, and the conformance kit asserts the behaviour that matches each answer. An adapter's own section compares the answers across hosts.
+
+| Question | Where | What it decides |
+| -------- | ----- | --------------- |
+| `supportsRegenerate()` | `HostSessionStorage` | Whether the framework may change the session id. With `false`, `regenerate()`, `invalidate()` and `migrate()` throw before any change; with `true`, they change the id and keep the data. |
+| `supportsSave()` | `HostSessionStorage` | Whether `save()` persists the bags or does nothing. |
+| `honoursTokenId()` | CSRF verifier kit | Whether a token of another id is refused, or the host keeps one value per session. |
+| `persistsAcrossInstances()` | Cache adapter kit | Whether a value saved through one instance is read through another, or lives per request. |
+| `supports(Capability)` | `ConnectionAdapterInterface` | Which database features the adapter has. `Capability` is an open enum, and an implementer answers `false` for a case it does not know. |
+
+A capability answer picks between two assertions in the kit; it never skips a clause. See [FW-024](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-024-ports-stability-and-conformance-kit.md).
 
 ## Moodle adapter
 

@@ -78,7 +78,7 @@ There is no separate `static` factory method: static, non-input content uses `he
 
 ## Condition operators
 
-Conditional field behaviour (`visible_when`/`required_when`/`disabled_when`/`hidden_when`) is schema data, not a procedural callback, so the same declaration renders consistently across every renderer target.
+Conditional field behaviour (`visibleWhen`/`requiredWhen`/`disabledWhen`/`hiddenWhen`) is schema data, not a procedural callback, so the same declaration renders consistently across every renderer target.
 
 A subset of conditions has no non-Inertia equivalent: `matches` (an Inertia-only operator), non-string comparisons applied to string fields, and compound AND/OR multi-field conditions. On a non-Inertia target, these degrade to a `disabledIf`-style callback or server-side post-submit validation, with a runtime warning. This degradation path is legacy guidance — no non-Inertia renderer ships in this repo today — but it remains the relevant playbook for whichever adapter builds one.
 
