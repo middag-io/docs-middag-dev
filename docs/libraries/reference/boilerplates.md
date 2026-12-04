@@ -4,14 +4,14 @@ title: 'Boilerplates'
 
 # Boilerplates
 
-Two starter plugins show the OSS libraries composed into a real plugin on one host each. Neither is a library: they have no public surface of their own, and you can follow all of one, take a single layer, or ignore the parts you do not need. Both use only public packages and carry no proprietary code. Related: [Documentation minimum](./documentation-minimum), [PHP Libraries](../).
+Two starter plugins show the OSS libraries composed into a real plugin on one host each. Neither is a library: they have no public surface of their own, and you can follow all of one, take a single layer, or ignore the parts you do not need. The goal for both is to depend only on public packages; the CI of each gains a purity check that fails on any proprietary package, binary or namespace before its release. Related: [Documentation minimum](./documentation-minimum), [PHP Libraries](../).
 
 ## Moodle: `local_middagboilerplate`
 
 A Moodle plugin (GPL-3.0-or-later) that proves what a plugin gets from the public packages alone:
 
 - A React page through Inertia: a page contract built with `middag-io/ui`, sent as an Inertia response by `middag-io/moodle` on top of `middag-io/framework`, and rendered by `@middag-io/react`.
-- Typed schema tooling: tables declared as typed descriptor classes, from which the build generates `db/install.xml`.
+- Database tables declared as `#[Table]` classes, checked against a `db/install.xml` maintained with the Moodle XMLDB editor.
 - A render check in CI on Moodle 4.5 and 5.3 that validates the page contract and the shared props against the schemas shipped with `middag-io/ui`. It is also a release gate for `middag-io/ui`.
 
 It is a host plugin: it boots the Moodle adapter for its own component, so install it as the only host plugin of the site.
