@@ -163,7 +163,7 @@ Navigation is built through [`NavigationRegistryInterface`](https://github.com/m
 
 `FlashMessages` emits only the levels that carry text: an item that is not a string, or is empty or whitespace-only, is dropped, a level left with no item is omitted, and an empty set serializes to `{}`. `FlashMessages::fromArray()` takes the array a session flash bag returns for all levels (`array<string, list<string>>`) as it is. It drops keys other than the four levels and a level that is not an array, and it reindexes each level in order; none of this is rejected. The text is data: `ui` neither interprets nor escapes it, and the client escapes it on render.
 
-Every shared prop key is camelCase. A host-defined key may be namespaced with dots, such as `middag.licensing`; the schema checks the key names with `propertyNames`.
+Every shared prop key is camelCase. A host-defined key may be namespaced with dots, such as `middag.example`; the schema checks the key names with `propertyNames`.
 
 ### Navigation tree
 
