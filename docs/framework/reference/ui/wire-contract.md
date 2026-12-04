@@ -328,7 +328,7 @@ On the client, `@middag-io/ui-contracts` keeps the control enums strict and lets
 
 ## What the Community client renders
 
-The open-source React client (`@middag-io/react`, as of `0.55.0`) reads most of the wire. A test in its repository fails when a key of the published schemas is neither read nor listed as ignored. These are the keys it does not render today, with the reason:
+The open-source React client (`@middag-io/react`, as of `0.57.0`) reads most of the wire. A test in its repository fails when a key of the published schemas is neither read nor listed as ignored. These are the keys it does not render today, with the reason:
 
 | Key | Reason |
 | --- | --- |
@@ -349,4 +349,4 @@ The open-source React client (`@middag-io/react`, as of `0.55.0`) reads most of 
 
 The contract does not guarantee that a particular host or client renders every block type, layout or shell; that is the client registry's job. Rendering, HTTP transport and host wiring live in `middag-io/framework`, the host adapters and the client. See [Page composition contract](./composition-levels-and-capabilities) for the builder levels and [ui architecture](../../explanation/ui/architecture) for the package boundaries.
 
-Verified against `middag-php-ui@e179d66` (tag `v2.0.0-rc.5`) and `@middag-io/react` `0.55.0` on 2026-12-03.
+Verified against `middag-php-ui@ca58b93` (tag `v2.0.0-rc.7`) and `@middag-io/react` `0.57.0` on 2026-12-04.

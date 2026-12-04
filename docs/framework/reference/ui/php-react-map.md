@@ -120,4 +120,4 @@ A lazy field loads its module the first time it renders. A `component` that `For
 | `RegionUpdate` | `RegionUpdate::replace()`, `append()`, `prepend()`, `update()`, `remove()` ([`src/Region/RegionUpdate.php`](https://github.com/middag-io/middag-php-ui/blob/main/src/Region/RegionUpdate.php)) | No renderer. |
 | `TableConfig` | `TableBuilder::make()` … `build()` ([`src/Table/TableBuilder.php`](https://github.com/middag-io/middag-php-ui/blob/main/src/Table/TableBuilder.php)), sent through `Fragment::table()` | No renderer. A table on a page travels as a `dense_table` block instead. |
 
-Checked against `middag-php-ui@04c45b0` and `@middag-io/react` `0.56.1`.
+Checked against `middag-php-ui@ca58b93` (tag `v2.0.0-rc.7`) and `@middag-io/react` `0.57.0` on 2026-12-04.
