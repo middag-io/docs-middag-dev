@@ -160,6 +160,17 @@ A Moodle version stays in range until Moodle's **security support** for it ends,
 
 The Engines workflow installs each version on the PHP above; PHP 8.3 is expected to work on Moodle 5.1, 5.2 and 5.3 but is not installed in CI. The static analysis (`stan-matrix`) runs on PHP 8.3 for every version.
 
+#### UI client packages
+
+The page contract that `middag-io/ui` emits is read by two npm packages that version on their own line, in `0.x`. Each MAJOR of `ui` pairs with them as follows:
+
+| `middag-io/ui` | `x-contract-version` | Published schemas | `@middag-io/ui-contracts` | `@middag-io/react` |
+| -------------- | -------------------- | ----------------- | ------------------------- | ------------------ |
+| `2.x`          | `2`                  | `https://ui-docs.middag.io/schemas/ui/2/` | `0.x`; `0.7.0` mirrors the schemas of `v2.0.0-rc.5` | `0.x`; `0.56.1` ships types generated from the same schemas |
+
+- `@middag-io/ui-contracts` mirrors the `schema/` files of a tag of `ui` and ships the TypeScript types and zod schemas generated from them; its `SOURCE.json` names the mirrored tag and commit. `@middag-io/react` renders the contract.
+- The rule for citing the mirror version in a release of `ui` is in [`API-STABILITY.md`](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#the-wire-contract). The wire rules are in the [UI wire contract](/framework/reference/ui/wire-contract).
+
 #### Sources
 
 | Library                      | Files                                                                                                                                                                                                                                                                                                                                                                                                      |
