@@ -10,9 +10,7 @@ Transport-agnostic PHP **contract builders** for contract-driven UI. Describe a 
 
 The builders carry no transport and no host knowledge: the same contract renders standalone, inside a Moodle plugin, or inside WordPress, by swapping the renderer downstream. See [Architecture](./architecture) for how the contract system is built and organized.
 
-::: info Status: in progress
-This page states the `2.x` line of the library family. Support starts at `2.0.0`. Two references are not published yet: the generated reference of the `@api` surface and the PHP-React correspondence map ([Public surface](#public-surface)).
-:::
+This page states the `2.x` line of the library family. Support starts at `2.0.0`.
 
 ## Who it is for
 
@@ -44,7 +42,8 @@ The platform rules behind these values are in [Platform](/libraries/reference/pl
 - [`API-STABILITY.md`](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md) in the repository lists the public surface and the rules for changing it.
 - The contract reference is on this hub: [Page Composition Contract](../../reference/ui/composition-levels-and-capabilities), [UI Wire Contract](../../reference/ui/wire-contract) and [UI Stack & Design System](../../reference/ui/design-system-catalog).
 - The JSON schemas the library emits (`schema/page-contract.json`, `schema/fragment.json`) are published artifacts of each release.
-- In progress: the generated reference of the `@api` surface ([Documentation publication](/libraries/reference/publication#generated-api-reference)) and the PHP-React correspondence map ([Documentation publication](/libraries/reference/publication#php-react-correspondence-map)) are not published yet.
+- The generated reference of the `@api` surface is on this hub, built from each release tag: <a href="/api/middag-php-ui/latest/">middag-php-ui API reference</a> ([Documentation publication](/libraries/reference/publication#generated-api-reference)).
+- The [PHP-React map](../../reference/ui/php-react-map) lists each contract type and the `@middag-io/react` export that renders it.
 
 ## Changelog and releases
 
