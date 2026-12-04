@@ -4,7 +4,7 @@ title: 'Documentation minimum'
 
 # Documentation minimum
 
-A library that is not documented is not delivered. Documentation in progress counts, as long as it is marked so and every item below is present. This page tracks the six items of the minimum level for each OSS library and for the two [boilerplates](./boilerplates). Each cell links the file that holds the item today, or says "pending" and names the batch of work that fills it.
+A library that is not documented is not delivered: a library cuts its release candidate only when its row below is complete. This page tracks the six items of the minimum level for each OSS library and for the two [boilerplates](./boilerplates). Each cell links the file that holds the item today, or says "pending" and names the batch of work that fills it.
 
 The six items:
 
@@ -13,11 +13,11 @@ The six items:
 3. **Upgrade**: the upgrade notes, which start at `2.0.0`.
 4. **Public surface**: what is `@api`, or the rule that an untagged type is `@internal`, and where the reference is.
 5. **Changelog** of the release.
-6. **Help and status**: where to ask for help, and the "in progress" mark when it applies.
+6. **Help**: where to ask for help and where to report a problem or a vulnerability.
 
 ## Matrix
 
-| Library                                         | 1. What it is                                                                  | 2. Requirements and install                                                           | 3. Upgrade                                       | 4. Public surface                                                                      | 5. Changelog                                                                                       | 6. Help and status                                                                   |
+| Library                                         | 1. What it is                                                                  | 2. Requirements and install                                                           | 3. Upgrade                                       | 4. Public surface                                                                      | 5. Changelog                                                                                       | 6. Help                                                                              |
 | ----------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `middag-io/ui`                                  | [ui overview](/framework/explanation/ui/overview#who-it-is-for)                | [ui overview](/framework/explanation/ui/overview#requirements-and-install)            | pending — filled by the ui docs batch            | [ui overview](/framework/explanation/ui/overview#public-surface)                       | [ui overview](/framework/explanation/ui/overview#changelog-and-releases)                           | [ui overview](/framework/explanation/ui/overview#help)                               |
 | `middag-io/framework`                           | [framework overview](/framework/explanation/overview#who-it-is-for)            | [framework overview](/framework/explanation/overview#requirements-and-install)        | pending — filled by the framework docs batch     | [framework overview](/framework/explanation/overview#public-surface)                   | [framework overview](/framework/explanation/overview#changelog-and-releases)                       | [framework overview](/framework/explanation/overview#help)                           |
