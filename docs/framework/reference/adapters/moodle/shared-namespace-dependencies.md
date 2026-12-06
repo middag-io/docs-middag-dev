@@ -6,10 +6,10 @@ title: 'Moodle Adapter — Shared-Namespace Dependencies'
 
 Reference for the Composer dependencies of `middag-io/moodle` whose PHP namespaces Moodle core also bundles, the "shadow risk" this creates, and the checks to run before changing them.
 
-Verified on 2026-11-16 against:
+Verified on 2026-12-06 against:
 
-- `middag-php-moodle` tag `v1.17.1` (`4d0a935`; `composer.json`, `src/`, `tests/`, `bin/`), `middag-php-framework` tag `v1.20.2` (`6833bc7`; `composer.json`) for the packages the adapter gets through the framework, and `middag-php-ui` tag `v1.8.2` (`composer.json`, which requires PHP only).
-- The Moodle stable branches of the supported range, in the upstream repository [`moodle/moodle`](https://github.com/moodle/moodle): `MOODLE_405_STABLE@69ef83ad2948` (4.5), `MOODLE_501_STABLE@939b25ee6be4` (5.1), `MOODLE_502_STABLE@5ce15767f3ab` (5.2) and `MOODLE_503_STABLE@cfe123f26fc7` (5.3), plus `MOODLE_500_STABLE@2d62d8b15891` (5.0, now outside the supported range). In each branch: the `$psr4namespaces` map of `core_component` (`lib/classes/component.php` on 4.5 and 5.0, `public/lib/classes/component.php` from 5.1), the bundled versions in `thirdpartylibs.xml` (`lib/` on 4.5 and 5.0, `public/lib/` from 5.1), and the root `composer.json` and `composer.lock`.
+- `middag-php-moodle` tag `v2.0.0-rc.15` (`8f75975`), `middag-php-framework` tag `v2.0.0-rc.13` (`adbc310`) and `middag-php-ui` tag `v2.0.0-rc.7` (whose `composer.json` requires PHP only). The adapter's dependency tree is the set Composer resolves for `middag-io/moodle` `2.0.0-rc.15` from Packagist, once with the platform pinned to PHP 8.3 and once to PHP 8.4.
+- The Moodle stable branches of the supported range, in the upstream repository [`moodle/moodle`](https://github.com/moodle/moodle): `MOODLE_405_STABLE@9bf85a81cca2` (4.5), `MOODLE_501_STABLE@02de104948d8` (5.1), `MOODLE_502_STABLE@65e86a943503` (5.2) and `MOODLE_503_STABLE@07e0b772dd71` (5.3), plus `MOODLE_500_STABLE@2d62d8b15891` (5.0, outside the supported range). In each branch: the bundled versions in `thirdpartylibs.xml` (`lib/` on 4.5 and 5.0, `public/lib/` from 5.1), `core_component::register_autoloader()` on 5.2 and 5.3, and the root `composer.json` and `composer.lock` of 5.2 and 5.3.
 
 ## The risk
 
@@ -57,84 +57,72 @@ The `Psr\Http\Message` cells give `psr/http-factory`, then `psr/http-message`. T
 
 ### Global function: `trigger_deprecation()` {#global-function-trigger-deprecation}
 
-Every Moodle version in range also vendors `symfony/deprecation-contracts` (`lib/symfony/deprecation-contracts`; 3.5.0 on 4.5, 3.5.1 on 5.0 and 5.1, 3.6.0 on 5.2 and 5.3) and requires its `function.php` on every request through `$composerautoloadfiles`. The file defines the global function `trigger_deprecation()` only when no copy defines it yet (`function_exists()` guard). This adapter's tree always contains the same package: `middag-io/framework` requires it directly (`^3.5`). The adapter and the framework require their Symfony components at `^7.4 || ^8.1`, so each of them resolves on the 7.4 line or on 8.1 and later:
-
-- Require it on the 7.4 line and on 8.1: `symfony/dependency-injection`, `symfony/http-client`, `symfony/http-foundation`, `symfony/http-kernel`, `symfony/messenger`, `symfony/routing`, `symfony/serializer` and `symfony/validator`.
-- Require it on the 7.4 line, not on the 8.x line: `symfony/cache` and `symfony/property-info`.
-- Never require it on 7.4 or 8.x: `symfony/clock`, `symfony/property-access`, `symfony/psr-http-message-bridge` and `symfony/uid`.
-
-The Symfony packages the tree gets transitively can resolve on other lines:
-
-- `symfony/string` requires it only on the 7.4 line. `symfony/type-info` requires it on 7.3 and 7.4, not on the 8.x line. `symfony/var-dumper` requires it on the 7.4 line, not on the 8.x line; on the older lines the tree can resolve, only some releases require it.
-- `symfony/var-exporter` requires it on 7.4 and 8.1, not on 8.0. `symfony/event-dispatcher` requires it only from 8.1. `symfony/error-handler` never requires it.
-- Among the contracts packages, only `symfony/service-contracts` requires it, from 3.5. `symfony/dependency-injection` requires `symfony/service-contracts` at `^3.6`.
-
-The first copy loaded defines the function for the whole request. Both copies are on the 3.x line.
+Every Moodle version in range also vendors `symfony/deprecation-contracts` (`lib/symfony/deprecation-contracts`; 3.5.0 on 4.5, 3.5.1 on 5.0 and 5.1, 3.6.0 on 5.2 and 5.3) and requires its `function.php` on every request through `$composerautoloadfiles`. The file defines the global function `trigger_deprecation()` only when no copy defines it yet (`function_exists()` guard). This adapter's tree always contains the same package: `middag-io/framework` requires it directly (`^2.5 || ^3.0`), and the tree resolves 3.8.1. The first copy loaded defines the function for the whole request; both copies are on the 3.x line.
 
 ### Composer packages declared by Moodle 5.2 and 5.3
 
-The root `composer.lock` of 5.2 and 5.3 shares the packages below with this adapter's dependency tree. The tree is the closure of the `require` sections of `middag-php-moodle` `v1.17.1` and `middag-php-framework` `v1.20.2`, resolved transitively from Packagist over every stable release inside the accepted ranges and installable on PHP 8.3 to 8.5. A version marked _dev_ is locked in `packages-dev`: it reaches the root `vendor/` only when Composer installs development packages (the default of `composer install`, skipped with `--no-dev`).
+The root `composer.lock` of 5.2 and 5.3 shares the packages below with this adapter's dependency tree. A version marked _dev_ is locked in `packages-dev`: it reaches the root `vendor/` only when Composer installs development packages (the default of `composer install`, skipped with `--no-dev`). The last two columns are the versions the tree resolved on the verification date; a later resolution can pick later releases inside the same ranges.
 
-| Package                            | 5.2            | 5.3            | In this adapter's tree through                                                                     |
-| ---------------------------------- | -------------- | -------------- | -------------------------------------------------------------------------------------------------- |
-| `monolog/monolog`                  | 3.9.0          | 3.9.0          | `middag-io/framework` (direct)                                                                     |
-| `psr/cache`                        | 3.0.0          | 3.0.0          | `symfony/cache`, `symfony/cache-contracts`                                                         |
-| `psr/clock`                        | 1.0.0          | 1.0.0          | `middag-io/framework` (direct), `symfony/clock`                                                    |
-| `psr/container`                    | 2.0.2          | 2.0.2          | direct; `symfony/dependency-injection`, `symfony/service-contracts`, `symfony/type-info`           |
-| `psr/event-dispatcher`             | 1.0.0          | 1.0.0          | `symfony/event-dispatcher-contracts`                                                               |
-| `psr/http-client`                  | 1.0.3          | 1.0.3          | `middag-io/framework` (direct)                                                                     |
-| `psr/http-factory`                 | 1.1.0          | 1.1.0          | `middag-io/framework` (direct), `nyholm/psr7`                                                      |
-| `psr/http-message`                 | 2.0            | 2.0            | `middag-io/framework` (direct), `nyholm/psr7`, `symfony/psr-http-message-bridge`, the `psr/http-*` |
-| `psr/http-server-handler`          | 1.0.2          | 1.0.2          | `middag-io/framework` (direct), `psr/http-server-middleware`                                       |
-| `psr/http-server-middleware`       | 1.0.2          | 1.0.2          | `middag-io/framework` (direct)                                                                     |
-| `psr/log`                          | 3.0.2          | 3.0.2          | direct; `monolog/monolog` and several Symfony components                                           |
-| `psr/simple-cache`                 | 3.0.0          | 3.0.0          | direct                                                                                             |
-| `paragonie/random_compat`          | —              | v9.99.100      | `symfony/polyfill-uuid` v1.15.0 to v1.19.0 only                                                    |
-| `symfony/deprecation-contracts`    | v3.6.0         | v3.6.0         | `middag-io/framework` (direct) and some Symfony components ([below](#global-function-trigger-deprecation)) |
-| `symfony/service-contracts`        | v3.6.1 _dev_   | v3.7.3         | `symfony/cache`, `symfony/dependency-injection`, `symfony/http-client`                             |
-| `symfony/string`                   | v7.4.4 _dev_   | v7.4.15        | `symfony/property-info` (required by `middag-io/framework`)                                        |
-| `symfony/polyfill-ctype`           | v1.33.0        | v1.37.0        | `symfony/http-kernel`, `symfony/serializer`, `symfony/string`, `symfony/validator`                 |
-| `symfony/polyfill-intl-grapheme`   | v1.33.0 _dev_  | v1.41.0        | `symfony/string`                                                                                   |
-| `symfony/polyfill-intl-normalizer` | v1.33.0 _dev_  | v1.42.0        | `symfony/string`                                                                                   |
-| `symfony/polyfill-mbstring`        | v1.33.0        | v1.38.2        | `symfony/http-foundation`, `symfony/string`, `symfony/validator`, `symfony/var-dumper`             |
-| `symfony/dependency-injection`     | v7.4.5 _dev_   | v7.4.17 _dev_  | direct                                                                                             |
-| `symfony/http-client`              | v7.4.5 _dev_   | v7.4.18 _dev_  | direct                                                                                             |
-| `symfony/event-dispatcher`         | v7.4.4 _dev_   | v7.4.17 _dev_  | `symfony/http-kernel`                                                                              |
-| `symfony/event-dispatcher-contracts` | v3.6.0 _dev_ | v3.7.1 _dev_   | direct; `symfony/event-dispatcher`                                                                 |
-| `symfony/http-client-contracts`    | v3.6.0 _dev_   | v3.7.3 _dev_   | `symfony/http-client`                                                                              |
-| `symfony/translation-contracts`    | v3.6.1 _dev_   | v3.7.1 _dev_   | `middag-io/framework` (direct), `symfony/validator`                                                |
-| `symfony/var-exporter`             | v7.4.0 _dev_   | v7.4.18 _dev_  | `symfony/cache`, `symfony/dependency-injection`                                                    |
-| `symfony/polyfill-php83`           | v1.33.0 _dev_  | v1.41.0 _dev_  | `symfony/clock`, `symfony/http-client`, `symfony/validator`                                        |
+| Package | Moodle 5.2 | Moodle 5.3 | Tree, PHP 8.3 | Tree, PHP 8.4 |
+| ------- | ---------- | ---------- | ------------- | ------------- |
+| `monolog/monolog` | 3.9.0 | 3.9.0 | 3.13.0 | 3.13.0 |
+| `psr/cache` | 3.0.0 | 3.0.0 | 3.0.0 | 3.0.0 |
+| `psr/clock` | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
+| `psr/container` | 2.0.2 | 2.0.2 | 2.0.2 | 2.0.2 |
+| `psr/event-dispatcher` | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
+| `psr/http-client` | 1.0.3 | 1.0.3 | 1.0.3 | 1.0.3 |
+| `psr/http-factory` | 1.1.0 | 1.1.0 | 1.1.0 | 1.1.0 |
+| `psr/http-message` | 2.0 | 2.0 | 2.0 | 2.0 |
+| `psr/http-server-handler` | 1.0.2 | 1.0.2 | 1.0.2 | 1.0.2 |
+| `psr/http-server-middleware` | 1.0.2 | 1.0.2 | 1.0.2 | 1.0.2 |
+| `psr/log` | 3.0.2 | 3.0.2 | 3.0.2 | 3.0.2 |
+| `psr/simple-cache` | 3.0.0 | 3.0.0 | 3.0.0 | 3.0.0 |
+| `symfony/config` | v7.4.4 _dev_ | v7.4.17 _dev_ | v7.4.24 | v7.4.24 |
+| `symfony/console` | v7.4.4 _dev_ | v7.4.18 | v7.4.24 | v7.4.24 |
+| `symfony/dependency-injection` | v7.4.5 _dev_ | v7.4.17 _dev_ | v7.4.25 | v7.4.25 |
+| `symfony/deprecation-contracts` | v3.6.0 | v3.6.0 | v3.8.1 | v3.8.1 |
+| `symfony/event-dispatcher` | v7.4.4 _dev_ | v7.4.17 _dev_ | v7.4.17 | v7.4.17 |
+| `symfony/event-dispatcher-contracts` | v3.6.0 _dev_ | v3.7.1 _dev_ | v3.8.1 | v3.8.1 |
+| `symfony/filesystem` | v7.4.0 | v7.4.18 | v7.4.25 | v7.4.25 |
+| `symfony/http-client` | v7.4.5 _dev_ | v7.4.18 _dev_ | v7.4.25 | v7.4.25 |
+| `symfony/http-client-contracts` | v3.6.0 _dev_ | v3.7.3 _dev_ | v3.8.1 | v3.8.1 |
+| `symfony/mime` | v7.4.5 _dev_ | v7.4.18 _dev_ | v7.4.24 | v7.4.24 |
+| `symfony/polyfill-ctype` | v1.33.0 | v1.37.0 | v1.37.0 | v1.37.0 |
+| `symfony/polyfill-intl-grapheme` | v1.33.0 _dev_ | v1.41.0 | v1.44.1 | v1.44.1 |
+| `symfony/polyfill-intl-idn` | v1.33.0 _dev_ | v1.42.0 _dev_ | v1.43.0 | v1.43.0 |
+| `symfony/polyfill-intl-normalizer` | v1.33.0 _dev_ | v1.42.0 | v1.43.0 | v1.43.0 |
+| `symfony/polyfill-mbstring` | v1.33.0 | v1.38.2 | v1.44.1 | v1.44.1 |
+| `symfony/polyfill-php83` | v1.33.0 _dev_ | v1.41.0 _dev_ | v1.44.1 | v1.44.1 |
+| `symfony/service-contracts` | v3.6.1 _dev_ | v3.7.3 | v3.8.1 | v3.8.1 |
+| `symfony/string` | v7.4.4 _dev_ | v7.4.15 | v7.4.25 | v8.0.15 |
+| `symfony/translation` | v7.4.4 _dev_ | v7.4.17 _dev_ | v7.4.24 | v7.4.24 |
+| `symfony/translation-contracts` | v3.6.1 _dev_ | v3.7.1 _dev_ | v3.8.1 | v3.8.1 |
+| `symfony/var-exporter` | v7.4.0 _dev_ | v7.4.18 _dev_ | v7.4.22 | v8.0.16 |
 
-"direct" means a requirement of `middag-io/moodle` itself. No other package of either `composer.lock` is in the tree.
+No other package of either `composer.lock` is in the tree.
 
-`monolog/monolog`, the `psr/*` packages and `symfony/deprecation-contracts` are also vendored under `public/lib/` at the same versions ([above](#namespaces-moodle-bundles)). The other packages are neither vendored nor in the `core_component` map: they reach the request only through a root `vendor/` installed by Composer, which `register_autoloader()` loads when its `autoload.php` exists ([order above](#the-risk)).
+`monolog/monolog`, the `psr/*` packages and `symfony/deprecation-contracts` are also vendored under `public/lib/` at Moodle's versions ([above](#namespaces-moodle-bundles)). The other packages are neither vendored nor in the `core_component` map: they reach the request only through a root `vendor/` installed by Composer, which `register_autoloader()` loads when its `autoload.php` exists ([order above](#the-risk)).
 
-`symfony/string` is a component, not a contract or a polyfill. `middag-io/framework` requires `symfony/property-info` at `^7.4 || ^8.1`, and every release of both lines requires `symfony/string`: 7.4 accepts `^6.4|^7.0|^8.0`, and 8.1 accepts `^7.4|^8.0`. `symfony/string` 8.x requires PHP 8.4. The adapter's tree can therefore hold `symfony/string` 6.4, 7.x or 8.x, while a Moodle 5.3 root `vendor/` holds v7.4.15 (5.2 with development packages: v7.4.4). Both copies then define classes in `Symfony\Component\String`, and which one loads depends on bootstrap order. Treat a Moodle site with a root `vendor/` that holds `symfony/string` as a possible major-mismatch case for this namespace. The same applies to `symfony/event-dispatcher` and `symfony/var-exporter`, which the tree can resolve outside the 7.4 line that Moodle locks in `packages-dev`.
-
-`paragonie/random_compat` polyfills `random_bytes()` and `random_int()`, which are native in every PHP version the adapter supports. It enters the tree only when `symfony/polyfill-uuid` resolves to one of the oldest releases that `symfony/uid` accepts.
+The Symfony components are full implementations, not interfaces. The adapter requires `symfony/console`, `symfony/config`, `symfony/dependency-injection`, `symfony/http-client` and `symfony/mime` directly at `^7.4 || ^8.1`, and the tree can hold the 8.x line where Moodle locks 7.4 (on PHP 8.4 the resolution above already picks `symfony/string` and `symfony/var-exporter` 8.0). Moodle 5.3 installs `symfony/console`, `symfony/filesystem`, `symfony/string` and several polyfills as runtime packages, so a 5.3 site with a root `vendor/` holds a second copy of those namespaces whatever `--no-dev` does. Treat such a site as a possible minor or major mismatch for every package of the table: which copy loads depends on bootstrap order. The library version guard compares only the vendors of framework-based products, not Moodle's root `vendor/`.
 
 The polyfills declare classes in `Symfony\Polyfill\*` and define global functions (`ctype_*`, `mb_*`, `grapheme_*`, `json_validate()`) behind `function_exists()` guards, which also skip the definitions when the PHP extension or PHP version already provides them. As with `trigger_deprecation()`, the first copy loaded defines each function for the whole request; all copies share one major line of the polyfills.
 
 ## This adapter's shared-namespace packages
 
-| Package                                                                                                                         | How the adapter gets it                                                    | Shared namespace          |
-| ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------- |
-| `psr/container ^2.0`                                                                                                            | Direct requirement                                                         | `Psr\Container`           |
-| `psr/log ^3.0`                                                                                                                  | Direct requirement                                                         | `Psr\Log`                 |
-| `psr/simple-cache ^3.0`                                                                                                         | Direct requirement                                                         | `Psr\SimpleCache`         |
-| `psr/event-dispatcher`                                                                                                          | Through `symfony/event-dispatcher-contracts`                               | `Psr\EventDispatcher`     |
-| `psr/clock`, `psr/http-message`, `psr/http-factory`, `psr/http-client`, `psr/http-server-handler`, `psr/http-server-middleware` | Through `middag-io/framework` (and `nyholm/psr7`, `symfony/clock`, `symfony/psr-http-message-bridge`) | `Psr\Clock`, `Psr\Http\*` |
-| `psr/cache`                                                                                                                     | Through `middag-io/framework` (`symfony/cache`)                            | `Psr\Cache` (5.2 and 5.3) |
-| `monolog/monolog ^3.0`                                                                                                          | Through `middag-io/framework`                                              | `Monolog` (5.2 and 5.3)   |
+| Package | How the adapter gets it | Shared namespace |
+| ------- | ----------------------- | ---------------- |
+| `psr/container ^2.0`, `psr/log ^3.0`, `psr/cache ^3.0`, `psr/clock ^1.0`, `psr/event-dispatcher ^1.0`, `psr/http-client ^1.0`, `psr/http-message ^1.1 \|\| ^2.0` | Direct requirements | `Psr\Container`, `Psr\Log`, `Psr\Cache` (5.2 and 5.3), `Psr\Clock`, `Psr\EventDispatcher`, `Psr\Http\*` |
+| `psr/simple-cache`, `psr/http-factory`, `psr/http-server-handler`, `psr/http-server-middleware` | Through `middag-io/framework` | `Psr\SimpleCache`, `Psr\Http\*` |
+| `monolog/monolog ^3.0` | Through `middag-io/framework` | `Monolog` (5.2 and 5.3) |
+| `symfony/deprecation-contracts` | Through `middag-io/framework` | the global function `trigger_deprecation()` |
 
-`nyholm/psr7` and `symfony/http-client` themselves do not collide: Moodle bundles Guzzle's PSR-7 implementation (`GuzzleHttp\Psr7`), a different vendor namespace from `Nyholm\Psr7`. The shared PSR namespaces hold interfaces only, and Moodle bundles the same majors the adapter's tree requires. `Monolog` is a full implementation: Moodle 5.2 and 5.3 bundle 3.9.0, inside the `^3.0` range the framework requires, so the two copies share a major but may differ in minor or patch.
+`nyholm/psr7` and `symfony/http-client` themselves do not collide with Moodle's bundled libraries: Moodle bundles Guzzle's PSR-7 implementation (`GuzzleHttp\Psr7`), a different vendor namespace from `Nyholm\Psr7`. The shared PSR namespaces hold interfaces only, and Moodle bundles the same majors the adapter's tree requires. `Monolog` is a full implementation: Moodle 5.2 and 5.3 bundle 3.9.0, inside the `^3.0` range the framework requires, so the two copies share a major but may differ in minor or patch.
 
 ## `Firebase\JWT`
 
-The adapter does not require `firebase/php-jwt`: the requirement was dropped in `middag-php-moodle` commit `eb30618`, and nothing in `src/`, `tests/` or `bin/` at tag `v1.17.1` references `Firebase\JWT`.
+The adapter does not require `firebase/php-jwt`, and no package of its tree at `v2.0.0-rc.15` does; nothing in its `src/`, `tests/` or `bin/` references `Firebase\JWT`.
 
-The namespace stays in the table because every Moodle version in range bundles it, at 6.x (6.10.0 on 4.5; 6.11.0 or 6.11.1 from 5.0). `firebase/php-jwt` 7.0 changed the `JWT` / `Key` API. Any package installed next to the adapter that requires `firebase/php-jwt ^7.0` shares the namespace with a 6.x copy that Moodle registers globally; which copy loads is a matter of bootstrap order.
+The namespace stays in the table because every Moodle version in range bundles it, at 6.x (6.10.0 on 4.5; 6.11.0 or 6.11.1 from 5.0), and Moodle 5.2 and 5.3 also require it in their root `composer.json`. `firebase/php-jwt` 7.0 changed the `JWT` / `Key` API. Any package installed next to the adapter that requires `firebase/php-jwt ^7.0` shares the namespace with a 6.x copy that Moodle registers globally; which copy loads is a matter of bootstrap order.
 
 ## Rules
 
@@ -145,11 +133,7 @@ The namespace stays in the table because every Moodle version in range bundles i
 
 ## Enforcement state
 
-| Clause                                                                     | State                                                                                       |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| This page matches `composer.json` and Moodle's `core_component` map        | **planned** — no CI check diffs the adapter's namespaces against a Moodle checkout          |
-| Major bumps of shared-namespace packages are checked against Moodle's copy | **planned** — review                                                                        |
-| `firebase/php-jwt` removed while unused                                    | **coded** — dropped from `composer.json` in `eb30618`                                       |
+No CI check diffs the adapter's dependency tree against a Moodle checkout: this page is verified by hand on the date above, and a major bump of a shared-namespace package is checked against Moodle's copy in review.
 
 ---
 
