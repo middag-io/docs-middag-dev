@@ -47,7 +47,20 @@ Where each library follows Symfony conventions, so a Symfony developer can predi
 
 ## Moodle adapter
 
-`middag-io/moodle`: pending — filled by the Moodle adapter docs batch.
+`middag-io/moodle` runs the framework's Symfony kernel inside Moodle. Where Symfony's grammar and Moodle's collide, a Symfony piece behaves as in Symfony and a Moodle API behaves as in Moodle. The differences below are host exceptions, each with its reason; the normative text is [Works like Symfony](https://github.com/middag-io/middag-php-moodle/blob/main/API-STABILITY.md#works-like-symfony).
+
+| Exception | What differs | Why |
+| --------- | ------------ | --- |
+| Response emitter | `MoodleResponseEmitter` sends the first value of each header with replace and the rest appended, keeps `no-store` and the protective headers Moodle queued, and never calls `send()`, `fastcgi_finish_request()` or `flush()`. | Moodle has already queued headers and owns the end of the request. [MDL-023](https://github.com/middag-io/middag-php-moodle/blob/main/docs/decisions/MDL-023-httpfoundation-entry-and-host-emitter.md) |
+| Native router bridge | A request through Moodle's `r.php` is converted with the PSR-7 bridge and does not stream: a `StreamedResponse` is buffered. | Moodle's router needs a PSR-7 response; serve a stream from the plugin entry. |
+| Session | The Symfony `Session` and `FlashBag` over Moodle's session: no save, no regenerate, no id change. `regenerate()`, `setId()` and `setName()` throw. | The id and the write belong to Moodle's session manager. [MDL-025](https://github.com/middag-io/middag-php-moodle/blob/main/docs/decisions/MDL-025-session-storage-and-flash.md) |
+| Cache | `cache.app` is a Symfony cache adapter over a MUC area the plugin declares in `db/caches.php`; without the area it throws, never falls back to memory. | Moodle's cache stores are configured by the site. |
+| Mail transport | A Symfony mailer transport over `email_to_user()` that refuses Cc, Bcc, more than one attachment and `cid:` parts before anything is sent. | `email_to_user()` cannot express them. |
+| `_plugin_base` | A route of a controller in another plugin carries that plugin's entry point (`ajax.php` or `index.php`), and its URLs are generated under it. | Moodle serves each plugin from its own scripts. |
+| Facade slot | A product's facade base declares its own slot with `facadeSlot()`; the default slot is refused at boot. | Several products share one PHP process. |
+| Recurring commands | `#[RecurringCommand]` is projected to `db/tasks.php`; `every:`, time zones, jitter, `transports`, seconds and macros are refused. | Moodle's cron has five fields, one time zone and one schedule per task class. [MDL-027](https://github.com/middag-io/middag-php-moodle/blob/main/docs/decisions/MDL-027-messenger-host-receiver-and-scheduled-projection.md) |
+
+A type with no stability tag is `@internal`. The capability answers of each port are in [Adapter capabilities](./adapter-capabilities#moodle-adapter).
 
 ## WordPress adapter
 

@@ -21,7 +21,7 @@ Moodle offers no hook-based alternative for these four surfaces, so the callback
 
 | Step | Responsibility                                                                                                                                         |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1    | Check capability or authentication first: through `Security\Contract\CapabilityInterface` / `AuthenticationInterface` where DI is available, or the static `CapabilitySupport` / `AuthSupport` fallback in procedural code. No callback skips this step, so a navigation entry can never bypass authorization |
+| 1    | Check capability or authentication first: through the framework's `CapabilityCheckerInterface` / `AuthenticatorInterface` (bound to `Security\MoodleCapabilityChecker` and `Http\Security\MoodleAuthenticator`) where DI is available, or the static `CapabilitySupport` / `AuthSupport` fallback in procedural code. No callback skips this step, so a navigation entry can never bypass authorization |
 | 2    | Resolve the items through an extension or a service                                                                                                   |
 | 3    | Render through Moodle's navigation API (`navigation_node`, `pix_icon`, …) or an adapter renderer                                                       |
 

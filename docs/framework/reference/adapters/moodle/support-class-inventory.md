@@ -15,9 +15,9 @@ Reference for the `*Support` layer in `middag-io/moodle`: the stateless wrappers
 | Logic               | No business logic; interface translation only, never a behavior decision                                                                                                                                                                     |
 | Return types        | Typed: Moodle's `false` / `stdClass` results become `?Type`, host entities or DTOs from `Domain/`                                                                                                                                              |
 | Return semantics    | A lookup where "not found" is a legitimate flow returns `?Type`; an operation where absence means an invalid state may expose a throwing variant, or both                                                                                     |
-| Dependencies        | `Shared/`, `Exception/`, `Config\ComponentContext`, host entities, DTOs and enums from `Domain/` (as return types), `Settings\SettingsNamingPolicy`, and framework `Shared` utilities. Never `Domain/*` services or `Http/`. The one documented exception is `RouterBridgeSupport`, which reaches `Runtime\Kernel` to dispatch proxied requests |
+| Dependencies        | `Shared/`, `Exception/`, `Runtime\MoodleHostContext`, host entities, DTOs and enums from `Domain/` (as return types), `Settings\SettingsNamingPolicy`, and framework `Shared` utilities. Never `Domain/*` services or `Http/`. The one documented exception is `RouterBridgeSupport`, which reaches `Runtime\Kernel` to dispatch proxied requests |
 | Admission threshold | A new wrapper needs 2 or more real call sites consuming the same subsystem. A single-call convenience method is accepted for testability when no type transformation is involved                                                             |
-| Layering            | Low level of the boundary. When a subsystem needs an OO contract for DI, a dedicated adapter delegates to the matching `*Support` (for example `Security\Capability` over `CapabilitySupport`, `Security\Authentication` over `AuthSupport`)                                                |
+| Layering            | Low level of the boundary. When a subsystem needs an OO contract for DI, a dedicated adapter delegates to the matching `*Support` (for example `Security\MoodleCapabilityChecker` over `CapabilitySupport`, `Http\Security\MoodleAuthenticator` over `AuthSupport`)                                                |
 
 ## Current inventory
 
@@ -37,12 +37,13 @@ Reference for the `*Support` layer in `middag-io/moodle`: the stateless wrappers
 Also in `src/Support/`:
 
 - `Moodle`: a static aggregator. Each method (`Moodle::db()`, `Moodle::user()`, `Moodle::config()`, …) returns a fresh instance of the matching wrapper. It covers every wrapper except `CronSupport`.
-- `CacheSupportPsr16`: the PSR-16 view of the plugin cache.
-- `TaskDefinitionBuilder` and `CrudConventionResolver` (`@internal` helpers).
+- `CrudConventionResolver` (an `@internal` helper).
+
+The cache port is not a wrapper: `Cache\MoodleMucAdapter` is a Symfony cache adapter over a MUC area the plugin declares; wrap it in Symfony's `Psr16Cache` for a PSR-16 view.
 
 ## Facades belong to the consumer
 
-This adapter ships no per-class facades. Facades are generated inside the **consumer** plugin (`{component}\facade\...`) by the consumer's own build tooling; the adapter provides only the generic mechanism (`Runtime\Facade\AbstractFacade`, `Runtime\Loader\FacadeLoader`).
+This adapter ships no facades and no facade base. A product writes its facades inside its own plugin (`{component}\facade\...`) over a facade base that extends the framework's `AbstractFacade` and declares its own slot with `facadeSlot()`; the adapter provides only the loader, `Runtime\Loader\FacadeLoader`.
 
 Consequence: importing `Middag\Moodle\Support\*` directly is not an anti-pattern for code that depends on this package. The facade-bypass anti-pattern below applies only inside a consumer that has adopted a facade convention.
 
@@ -52,7 +53,7 @@ Consequence: importing `Middag\Moodle\Support\*` directly is not an anti-pattern
 
 | Path              | Mechanism                                                                                                                 | When                                                              |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| DI (preferred)    | `Security\Contract\AuthenticationInterface`, `AuthorizerInterface`, `CapabilityInterface` (implemented by the `final` `Security\Authentication`, `Authorizer`, `MoodleCapabilityChecker`; `AuthenticationInterface::requireLogin()` takes a third parameter, `bool $preventRedirect = false`) | Controllers, services, extensions: anywhere DI is available       |
+| DI (preferred)    | The framework's `AuthenticatorInterface` and `CapabilityCheckerInterface`, implemented by the `final` `Http\Security\MoodleAuthenticator` and `Security\MoodleCapabilityChecker`; on a route, declare `#[Auth]` and let the access gate decide | Controllers, services, extensions: anywhere DI is available       |
 | Static (fallback) | `AuthSupport::requireLogin()`, `CapabilitySupport::has()`, …                                                              | Procedural contexts only: `lib.php`, navigation callbacks, install and upgrade |
 
 ## Anti-patterns

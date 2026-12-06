@@ -45,7 +45,24 @@ What each library does safely without configuration, and what stays the applicat
 
 ## Moodle adapter
 
-`middag-io/moodle`: pending — filled by the Moodle adapter docs batch.
+`middag-io/moodle` puts the framework's access gate in front of Moodle's own login, capability and sesskey checks. Each guarantee below names the test in the adapter's `tests/` that fixes it; the normative list is the [security guarantees](https://github.com/middag-io/middag-php-moodle/blob/main/API-STABILITY.md#security-guarantees).
+
+| Default | What the Moodle adapter does | What stays with Moodle and the product |
+| ------- | ---------------------------- | -------------------------------------- |
+| Auth by default | A route with no `#[Auth]` requires login, on a page and on an API controller; the guest is not authenticated. `#[Auth(login: false)]` in the concrete controller is the only opt-out. Proven by `tests/Http/Security/AccessThroughKernelTest::anUndeclaredRouteRequiresLoginOnPageAndApi`. | Moodle's login, the forced password change, the site policy and `tool_mfa`. |
+| Boot failure | A composition without the authenticator fails the boot. Proven by `tests/Runtime/MoodleBootstrapAccessWiringTest::aCompositionWithoutTheAuthenticatorFailsTheBoot`. | Fixing the composition. |
+| CSRF | The gate verifies the Moodle sesskey on every request whose method is not `GET`, `HEAD` or `OPTIONS` on a logged-in session; a missing or wrong token is a 403 `csrf_token_mismatch`. A web service token request is exempt. Proven by `tests/Http/Security/AccessThroughKernelTest::aRefusedSesskeyIs403CsrfTokenMismatch`. | The sesskey itself, one value per session. |
+| Errors without detail | A 5xx body is the status text unless Moodle shows developer debugging (`debugdisplay` on, `DEBUG_DEVELOPER`). Proven by `tests/Http/KernelDebugErrorBodyTest::withoutDebugDisplayTheBodyIsTheStatusTextOnly`. | Moodle's debug settings. |
+| Inertia mount | The app id is escaped in both attributes it lands in; the page object is the framework's hex-escaped JSON. Proven by `tests/Http/Inertia/MoodleInertiaBootstrapAppIdTest::aHostileIdIsEscapedInBothAttributes`. | The theme and the templates around the mount. |
+| XSRF cookie | `XSRF-TOKEN` is `Secure` when `$CFG->wwwroot` is HTTPS or `$CFG->sslproxy` is on. Proven by `tests/Http/Security/XsrfCookieTest::secureFollowsWwwrootAndSslproxy`. | Moodle's own session cookie. |
+| Queue rows | A row that is not JSON, names a class that is not a command or has no transport is logged without its payload and completed; nothing is unserialized. Proven by `tests/Bus/AbstractMessengerAdhocTaskDecodeFailureTest::anUndecodableRowIsLoggedWithoutPayloadAndTheTaskDoesNotRethrow`. | What a command carries. |
+| SSRF | The HTTP client is the framework's `GuardedHttpClient` with a guard that asks Moodle's `curl_security_helper` (and every plugin helper) on the first request and every redirect hop. Proven by `tests/Http/Client/MoodleDestinationGuardTest::aUrlBlockedByMoodleIsRefusedOnEveryRedirectHop`. A product that needs another policy binds its own guard. | `$CFG->curlsecurityblockedhosts`, `curlsecurityallowedports` and the proxy settings. |
+| Unknown capability | A capability Moodle does not know, a checker that throws and a scope from mixed sources are denied. Proven by `tests/Http/Security/UnknownCapabilityDeniesTest` (`aCapabilityTheHostDoesNotKnowIsDenied`). | The product's `db/access.php`. |
+| Log | A logged server error carries no argument values and no context value that is not a placeholder of the message. Proven by `tests/Logging/ErrorLogLoggerTraceTest::theTraceHasNoArgumentValuesAndNothingIsEchoedToThePage`. | Anything a product logs outside the kernel. |
+| Path traversal | The `moodledata` filesystem refuses `..` and a NUL byte and stays in its root. Proven by `tests/Filesystem/MoodledataFilesystemTest::rejectsParentDirectoryTraversalInTheSubdirectory`. | The files the product serves. |
+| Order | No middleware, argument resolver or action runs before login, capability and CSRF are decided. Proven by `tests/Http/KernelListenerOrderTest::noStepRunsBeforeTheGate`. | — |
+
+Not included: rate limiting, trusted proxies, clickjacking, CSP and `nosniff` headers, upload validation, the password policy and session rotation at login, which belong to Moodle.
 
 ## WordPress adapter
 
