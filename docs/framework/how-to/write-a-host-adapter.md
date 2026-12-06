@@ -17,7 +17,68 @@ Adapters supply implementations, not product wiring, and an adapter never import
 
 ## Prove the ports with the conformance kit
 
-The framework ships abstract PHPUnit test cases in a `Conformance` sub-namespace of each concern: session storage, CSRF verifier, mail transport, HTTP decorator, cache adapter, translator, connection and dialect, config, filesystem, bootstrap and more. For each piece, add one `final` subclass in the adapter's own test suite and supply the factories the case declares. The clauses are `final`, so a subclass cannot weaken them. Cut an adapter release only when they pass. PHPUnit is a `suggest` of the framework, so a production install does not need it.
+The framework ships abstract PHPUnit test cases in a `Conformance` sub-namespace of each concern: session storage, CSRF verifier, mail transport, HTTP decorator, cache adapter, translator, connection and dialect, config, filesystem, bootstrap and more. For each piece, add one `final` subclass in the adapter's own test suite and supply the factories the case declares. The clauses are `final`, so a subclass cannot weaken them. Cut an adapter release only when they pass.
+The kit classes:
+
+| Port | Kit class (under `Middag\Framework`) |
+|---|---|
+| Session storage | `Http\Session\Conformance\HostSessionStorageConformanceTestCase` |
+| CSRF token verifier | `Http\Security\Conformance\CsrfTokenVerifierConformanceTestCase` |
+| Authenticator and capability checker | `Http\Security\Conformance\AccessConformanceTestCase`, with `AccessInvariantConformanceTestCase` and `UnknownCapabilityDeniesConformanceTestCase` |
+| Mail transport | `Mail\Conformance\MailTransportConformanceTestCase` |
+| HTTP client decorator | `Http\Client\Conformance\HttpClientDecoratorConformanceTestCase` |
+| Cache adapter | `Cache\Conformance\CacheAdapterConformanceTestCase` |
+| Translator | `Translation\Conformance\TranslatorConformanceTestCase` |
+| Response emitter | `Http\Conformance\ResponseEmitterConformanceTestCase` |
+| Connection and SQL dialect | `Database\Conformance\ConnectionDialectConformanceTestCase` |
+| Config, maintenance gate, hookfile loader, host component context, bootstrap | `Kernel\Conformance\*ConformanceTestCase` |
+| Filesystem | `Filesystem\Conformance\FilesystemConformanceTestCase` |
+| Version tracker | `Database\Conformance\VersionTrackerConformanceTestCase` |
+| User context, host receiver, host task failure | `Bus\Conformance\*ConformanceTestCase` |
+| Router surface | `Http\Routing\Conformance\RouterSignatureConformanceTestCase` |
+
+Rules that hold for every kit class: it is `abstract`, its clauses are `final public` methods marked `#[Test]`, and you supply only `abstract protected function create...()` factories and a few `supports...(): bool` methods that the class docblock lists. A capability method chooses between two assertions and never skips a clause. A clause uses a unique random key, id or path per run, and never relies on an empty host store. A MINOR of the framework adds new kit classes but never a clause or a factory to an existing one; that ships in a MAJOR. The kit ships in the package itself, so add `phpunit/phpunit` to your own `require-dev`.
+
+The response emitter kit starts a child `php -S` process, because `header()` and `flush()` are ignored on the command line: you supply `hostBootstrapFile()` and `emitterExpression()`.
+
+The framework runs every kit class against its own defaults, and against a deliberately wrong host that it must reject: a kit that passes everything would prove nothing.
+
+
+## Port classes
+
+[`API-STABILITY.md`](https://github.com/middag-io/middag-php-framework/blob/main/API-STABILITY.md#ports) holds the port matrix: every contract, its class (A to E), its promise and the default the standalone composition binds.
+
+| Class | What it means for an adapter |
+|---|---|
+| A | Common port. Implement it; the standalone default and every adapter implement the same contract. A conformance test is required. |
+| B | A host-side port that no standalone default can cover (a host event bridge, a condition compiler, a host session storage). Implement it when the host has the concept. |
+| B1, E | `@experimental`: public and documented, but the shape waits on a second implementation and may change in a MINOR. Do not build a product on one. |
+| C | A service the standalone provides. The host already solves the matter: override it, or keep the default. |
+| D | A concept both hosts have and the framework has no port for (the router, host CSRF attributes, settings screens). Keep your own, labelled host-specific. |
+
+Bind your implementations in `BootstrapInterface::configure()`. The framework registers its own defaults after it, and every default is guarded: an id you already defined wins.
+
+## Services are private by default
+
+Every service the framework registers is private. A host reads a service by id (`$container->get()`) only when it is a host entry, and one compiler pass, `HostVisibilityPass`, is the only place that makes one public: a definition tagged `middag.host_entry`, an id listed in the pass constructor (for an alias, since aliases carry no tags), or a facade accessor. To read one of your own services by id, tag its definition `middag.host_entry`; never call `setPublic(true)` yourself. The worker factory (`middag.worker_factory`) is a host entry, so a host cron or CLI script reads it by id.
+
+## Host hooks in the HTTP layer
+
+**Requests without a host session.** Bind your `HostSessionStorage` id in the parameter `middag.session.host_storage`. With it, `hostSessionActive()` gates the session listeners: when it returns `false` (a web service call, a CLI), no session is attached to the request, the flash is neither read nor consumed, and nothing starts or saves a session.
+
+**Stateless CSRF hook.** A host CSRF verifier extends `AbstractCsrfTokenVerifier`. A request with no host session open (a web service token, an application password) is offered to your hook:
+
+```php
+protected function statelessRequestIsValid(Request $request, string $tokenId): ?bool;
+```
+
+Return `true` to accept, `false` to refuse, or `null` when it is not a stateless request of your host and the token decides. The hook runs only after the safe-method and origin checks, and the decision of when to consult it is private, so a host cannot widen it.
+
+**Host login policy.** Bind `HostLoginPolicyInterface` when your host can require a login on a route the framework sees as public, or keeps the page to return to after login in its own store. `loginRequired(Request $request): bool` is read on every request; `rememberTarget(Request $request, string $localTarget): void` is called instead of the framework's own target path, and only when that path would have saved the target. Without a bound policy nothing changes.
+
+## The router
+
+The framework has no router interface. Each adapter keeps its own `RouterInterface`, `@api` of that adapter. The part every router shares is fixed by `RouterSignatureConformanceTestCase`: `register(string $name, string $path, string $controller, string $method, array $requirements = [], array $methods = []): void`, `generateUrl()` and `getRoutes(): RouteCollection`. An empty `$methods` list means any method. Generation never returns an empty string: an unknown route throws `RouteNotFoundException`.
 
 ## One kernel per product
 
@@ -45,7 +106,9 @@ Products on one site must run the same library versions. The base kernel calls `
 
 ## Inertia
 
-Build one immutable `InertiaConfiguration` (bundle path or version, URL generator, HTML bootstrap, mount id, shared props as closures) in the product's bootstrap, and register the framework's `InertiaRequestListener` with it. The listener is the only writer of the process-wide Inertia state. It runs on `kernel.request` for the main request, resets that state and writes the configuration. The framework's flash and CSRF listeners then share the flash messages, the errors and `csrfToken`. See [Inertia Protocol](../reference/inertia-protocol).
+Build one immutable `InertiaConfiguration` (bundle path or version, URL generator, HTML bootstrap, mount id) in the product's bootstrap, and register the framework's `InertiaRequestListener` with it. Both closures receive the current request as their last argument; none receives the container. The listener is the only writer of the process-wide Inertia state. It runs on `kernel.request` for the main request, resets that state and writes the configuration. The framework's flash and CSRF listeners then share the flash messages, the errors and `csrfToken`.
+
+Shared props (the signed-in user, the locale) are not part of the configuration. Each is a private service that implements `SharedPropsProviderInterface::provide(Request $request): array`, autoconfigured with the tag `middag.inertia.shared_props`. The listener calls the providers once on the main request, in the order of the tag's `priority`; a value that costs anything is returned as a `Closure`, and two providers of the same key throw a `LogicException`. The keys `flash`, `errors` and `csrfToken` belong to the framework's listeners. See [Inertia Protocol](../reference/inertia-protocol).
 
 ## Session bag keys
 

@@ -8,18 +8,19 @@ How the MIDDAG kernel boots a product — from container registration through mo
 
 ## The boot sequence
 
-`Kernel/ContainerFactory::build(BootstrapInterface $bootstrap, array $synthetics = [], ?string $projectRoot = null)` runs, in order:
+`ContainerFactory::build($bootstrap, $synthetics, $projectRoot, $namespace)` runs, in order, before the compile:
 
-1. `registerSyntheticDefinitions()` — declares placeholders for `ContainerInterface` and whichever synthetics the caller passed in.
-2. `$bootstrap->configure($builder)` — the **adapter** registers the host's own services.
-3. `ServiceProvider::register()` — suffix-based auto-discovery, run only when `$projectRoot` is not null.
-4. `$container->compile()` — freezes the dependency graph; every definition becomes immutable from this point on.
-5. `set()` for each synthetic — injects the runtime instances the host provides (e.g. its own `$DB`).
-6. `AbstractFacade::setFacadeContainer()` — wires the compiled container into the facade layer.
+1. Synthetic placeholders for the container and whichever synthetics the caller passed in.
+2. `ServiceDiscovery::register()`: every class under the source directory becomes an autowired, private service. It runs only when `$projectRoot` is not null.
+3. `$bootstrap->configure($builder)`: the **adapter** registers the host's own services. A definition made here replaces a discovered one with the same id.
+4. `FrameworkDefaults::register()`: the guarded default bindings. A binding the host or the product already made wins.
+5. `KernelPasses::register()`: the framework's compiler passes and Symfony's event dispatcher.
 
-`bootModules($modules)` is a distinct, later step: it runs each module's `ModuleInterface::boot()` under whichever `BootFailurePolicyInterface` was configured.
+Then `compile()` freezes the dependency graph, and after it the synthetic instances are set (for example the host's own database handle) and the compiled container is wired into the facade layer. With a cache directory the compiled container is dumped, and a later boot loads the dumped class without compiling. The full account is in [Kernel Boot Lifecycle](../reference/kernel-boot-lifecycle).
 
-**The frozen-container invariant.** Once `compile()` has run, no code may add a definition or trigger new autowiring — the graph is frozen. The one operation still allowed post-compile is `set()` on a *synthetic*, i.e. a placeholder declared back in step 1. Calling `addSynthetic()` after `build()` has already completed throws `MiddagLifecycleViolationException`, specifically so this boundary fails hard instead of silently doing nothing.
+`bootModules($modules)` is a distinct, later step: it runs each module's `register()` and `boot()` under whichever `BootFailurePolicyInterface` was configured.
+
+**The frozen-container invariant.** Once `compile()` has run, no code may add a definition or trigger new autowiring: the graph is frozen. The one operation still allowed post-compile is `set()` on a *synthetic*, a placeholder declared before the compile. Calling `addSynthetic()` after `build()` has completed throws `MiddagLifecycleViolationException`, so this boundary fails hard instead of silently doing nothing.
 
 ## Host context: a slot outside the container, not a synthetic
 
@@ -55,7 +56,7 @@ $factory->bootModules($modules);
 
 Two things vary outside this shape:
 
-- **Standalone** (no host at all): a minimal `BootstrapInterface` whose `platform()` returns `'standalone'`, with `NullMaintenanceGate` as the gate, serves the HTTP side. A worker process can skip the container and use `StandaloneRuntime`, which wires one PDO connection, the bus and a `CommandWorker`; see [Standalone Runtime](../reference/standalone-runtime).
+- **Standalone** (no host at all): `StandaloneApp::create()` composes the whole boot sequence, the HTTP kernel, the console and the worker (`messenger:consume`) for you; see [Standalone Runtime](../reference/standalone-runtime) and the [tutorial](../tutorials/getting-started).
 - **Where the adapter triggers this inside the host** differs by platform — a Moodle callback / `setup`, a WordPress `plugins_loaded` / `init` hook — and is the adapter's own responsibility.
 
 ## Layer responsibilities

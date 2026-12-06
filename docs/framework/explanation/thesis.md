@@ -12,8 +12,8 @@ The framework builds on Symfony components and PSR contracts instead of writing 
 
 | Concern             | What runs underneath                                                                                            |
 | ------------------- | --------------------------------------------------------------------------------------------------------------- |
-| HTTP                | `HttpKernel`, `HttpFoundation`, PSR-15 middleware ([Kernel Boot Lifecycle](../reference/kernel-boot-lifecycle)) |
-| Services            | `DependencyInjection`, compiled to a container ([Architecture](./architecture))                                 |
+| HTTP                | `HttpKernel` and `HttpFoundation`, with PSR-15 as an optional edge ([HTTP kernel](../reference/psr15-bridge-and-middleware)) |
+| Services            | `DependencyInjection`, compiled to a container ([Kernel Boot Lifecycle](../reference/kernel-boot-lifecycle))   |
 | Typed events        | `EventDispatcher` ([Events × Hooks × Host Bridge](../reference/events-hooks-host-bridge))                                  |
 | Commands and queues | `Messenger` ([Dispatch, Handlers & Scheduling](../reference/command-bus))                                       |
 | Session and CSRF    | `HttpFoundation` session and `security-csrf`                                                                    |
