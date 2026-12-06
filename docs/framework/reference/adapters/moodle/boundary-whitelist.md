@@ -85,16 +85,14 @@ All user-facing text resolves through language strings: the framework `Translato
 
 ## Enforcement state
 
-The decision intends three complementary tools: an import-based check, a global-variable check, and a per-file refactoring exception list. As of `main@6aae04d`:
+The checks this package runs:
 
 | Check                                                                                                       | State                                                                                                                                                                                       |
 | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No consumer-plugin or proprietary namespace, no product table literals in `src/`                            | **coded** — `tests/AdapterPluginIsolationTest.php` (source scan, runs under `composer test`)                                                                                                 |
 | Every class autoloads without a Moodle runtime (documented host-only exclusions)                            | **coded** — `tests/ClassLoadabilityTest.php`                                                                                                                                                |
-| Import-based boundary check (dependency-boundary tool over a "Moodle internal" layer)                       | **planned** — no dependency-boundary tool is configured; `Output/NavbarService.php` mentions the intended layer in a docblock only                                                            |
-| Moodle globals outside the boundary (custom static-analysis rule)                                           | **planned** — `.phpstan.neon` runs PHPStan level 6 with no custom rules (the intended rule was sketched as `NoInternalImportsFromExtensionsRule`)                                                                                                                       |
-| Wrapper files exempted from refactoring rules that fight their repetitive shape                             | **planned** — `.php-rector.php` skips whole rule classes and `tests/phpstan`, not individual wrapper files such as `DbSupport.php`                                                                                   |
-| Consumer plugin files stay thin                                                                             | **planned** — code review in the consumer                                                                                                                                                    |
+
+Not in the table: that consumer code reaches Moodle only through the adapter, and that consumer plugin files stay thin, are rules about code this package does not contain, so it cannot check them (MDL-001). Which wrapper files a refactoring tool skips is tooling configuration, not a clause.
 
 ## Why this is a reference page
 

@@ -58,9 +58,8 @@ The two paths coexist by design. The delegation pattern above is generic Moodle 
 
 | Clause                                                       | State                                       |
 | ------------------------------------------------------------ | ------------------------------------------- |
-| Every navigation callback checks capability or auth first    | **planned** — code review in the consumer   |
-| Callbacks only delegate                                      | **planned** — code review in the consumer   |
-| The four callbacks stay regardless of registry adoption      | **planned** — code review                   |
+
+Not in the table: the navigation callbacks live in the consumer plugin, so checking their capability test and their delegation is consumer code this package cannot check (MDL-001); keeping the four callbacks is a review judgment.
 
 ## Related
 

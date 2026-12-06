@@ -73,9 +73,9 @@ Each definition renders its own entry with `toMoodleArray()`, and `isCompatible(
 | Clause                                                         | State                                                                 |
 | -------------------------------------------------------------- | --------------------------------------------------------------------- |
 | One typed definition per static kind                           | **coded** — the `Definition/` classes; review decides new kinds       |
-| Generated files are never edited by hand                       | **planned** — no check in this package                                |
 | Capability and file-area naming                                | **coded** — `getQualifiedName()` on the definitions                   |
-| Settings and file-area routing stay out of generation          | **planned** — architectural choice, no check                          |
+
+Not in the table: the static files live in the consumer plugin, so whether they are edited by hand is consumer code this package cannot check (MDL-001); keeping settings and file-area routing out of the static files is a review judgment.
 
 ---
 

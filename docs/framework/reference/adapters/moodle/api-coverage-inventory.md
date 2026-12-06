@@ -73,9 +73,9 @@ An `@api` class is part of the supported surface defined in [Versioning and comp
 
 | Check                                                                       | State                                                                    |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Tier A admission (call-site count, promotion criteria)                      | **planned** — no automated check                                         |
-| `@internal` classes are not imported from outside a facade or DI seam       | **planned** — no static-analysis rule restricts imports across the tags  |
-| Entities and DTOs default to `@api` unless tagged `@internal`               | **planned** — no automated check; the tag is present on every class today |
+| Every type carries exactly one of `@api`, `@internal` or `@experimental` | **coded** — `tests/Tooling/ApiStabilityTagTest.php` (`everyTypeInSrcCarriesExactlyOneStabilityTag`, `theExperimentalTypesAreTheClosedListOfApiStability`) |
+
+Not in the table: Tier A admission is a review judgment, and keeping `@internal` classes out of other packages' code is consumer code, which this package cannot check (MDL-001).
 
 ---
 
