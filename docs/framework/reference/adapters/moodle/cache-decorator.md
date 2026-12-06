@@ -4,7 +4,7 @@ title: 'Moodle Adapter — Cache Decorator (Downstream)'
 
 # Cache Decorator Chain, Keys & Invalidation
 
-> **Downstream.** This OSS adapter ships the cache port only: `CacheSupport` (Moodle's MUC) and `CacheSupportPsr16` (the same store as PSR-16). The item-repository decorator chain described below lives in a proprietary package downstream and consumes that port. Names verified against the downstream code on 2026-11-04.
+> **Downstream.** This OSS adapter ships the cache port only: `CacheSupport` (Moodle's MUC) and `Cache\MoodleMucAdapter` (a Symfony cache adapter over a MUC area the plugin declares; Symfony's `Psr16Cache` gives a PSR-16 view). The item-repository decorator chain described below lives in a proprietary package downstream and consumes that port. Names verified against the downstream code on 2026-11-04.
 
 Reference for the MUC-backed cache decorator over the `item` repository: chain order, key format, invalidation policy, the adapter's cache error contract, and a known discrepancy between the original decision and the implementation.
 

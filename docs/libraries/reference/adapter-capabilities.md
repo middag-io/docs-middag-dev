@@ -26,7 +26,15 @@ A capability answer picks between two assertions in the kit; it never skips a cl
 
 ## Moodle adapter
 
-`middag-io/moodle`: pending — filled by the Moodle adapter docs batch.
+`middag-io/moodle` answers the framework's questions as follows. The normative list is [Capabilities](https://github.com/middag-io/middag-php-moodle/blob/main/API-STABILITY.md#capabilities).
+
+| Question | Answer | Why |
+| -------- | ------ | --- |
+| `supportsRegenerate()` | `false` | `MoodleSessionStorage`: Moodle's session manager owns the session id. |
+| `supportsSave()` | `false` | Moodle writes the session when it closes it. |
+| `honoursTokenId()` | `false` | The sesskey is one value per session. |
+| `persistsAcrossInstances()` | `true` | `MoodleMucAdapter` stores in a MUC application area. |
+| `supports(Capability)` | `Transactions`, `Streaming`, `JsonWhere` and `RowLock`: `true`; `Returning` and `SchemaDiff`: `false`; `Upsert`: for the database families the dialect writes an idiom for | `MoodleConnectionAdapter` over Moodle's DML; Moodle owns the schema through XMLDB. A case it does not know reads as `false`. |
 
 ## WordPress adapter
 

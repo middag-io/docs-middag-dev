@@ -4,7 +4,7 @@ title: 'Moodle Adapter — Static Generation: Definitions, Naming & Exclusions'
 
 # Static Generation: Definitions, Naming & Exclusions
 
-Reference for how the static files a Moodle plugin needs (`db/access.php`, `db/caches.php`, `db/services.php`, `db/messages.php`, `db/hooks.php`, `db/events.php` and the generated event classes, `db/tasks.php`) are produced from typed definitions. Verified against `middag-php-moodle` `main@6aae04d` on 2026-11-04.
+Reference for how the static files a Moodle plugin needs (`db/access.php`, `db/caches.php`, `db/services.php`, `db/messages.php`, `db/hooks.php`, `db/events.php` and the generated event classes, `db/tasks.php`) are produced from typed definitions. Verified against `middag-php-moodle` `v2.0.0-rc.15`. The adapter ships the typed definitions and no generator.
 
 ## Who does what
 
@@ -12,7 +12,7 @@ Reference for how the static files a Moodle plugin needs (`db/access.php`, `db/c
 | --------------------------------------------------------------------- | ----------------------------------------- |
 | Typed definition classes (`@api`, `final readonly`)                   | This adapter, `src/Definition/`           |
 | Declaring definitions                                                 | The consumer's extensions (modules)       |
-| Collecting, rendering and writing the files                           | Build tooling outside this package        |
+| Collecting, rendering and writing the files                           | The consumer plugin, by hand or with its own tooling |
 
 Every definition implements `Definition\Contract\DefinitionInterface`:
 
@@ -35,13 +35,13 @@ Every definition implements `Definition\Contract\DefinitionInterface`:
 | `EventDefinition`      | `db/events.php` and `classes/event/*`          | `getEventDefinitions()`           | `name`, `crud`, `edulevel` (`EventEdulevel`), `objecttable`, `description`                                                    |
 | `FileAreaDefinition`   | Not generated; read at request time            | `getFileAreaDefinitions()`        | `name`, `context_level`, `handler`, `supports_preview`, `description`; see [File Areas](./file-areas-pluginfile-routing)       |
 | `CheckDefinition`      | Not generated; collected at runtime for `lib.php` callbacks | (consumer-defined)      | `name`, `classname`, `type` (`CheckType`)                                                                                     |
-| `LangDefinition`       | A managed block inside `lang/<locale>/<plugin>.php` | Passed explicitly to the generator (framework-layer catalogs, not extensions) | `key`, `strings` (locale ⇒ string, `en` required)                                       |
+| `LangDefinition`       | A managed block inside `lang/<locale>/<plugin>.php` | Passed explicitly by the consumer's tooling (catalogs, not extensions) | `key`, `strings` (locale ⇒ string, `en` required)                                       |
 
 Every definition also carries `min_moodle` / `max_moodle`.
 
 ### Tasks
 
-Scheduled tasks are declared with the framework's `#[Schedule]` attribute (`Middag\Framework\Bus\Attribute\Schedule`) on the task class. `Support\TaskDefinitionBuilder::build()` is the canonical statement of how a `Schedule` maps onto a `db/tasks.php` row; tooling that cannot require this package re-implements the mapping and pins parity against it. The legacy plugin also accepted a `get_task_definitions()` method as a compatibility path.
+A recurring command is declared with the framework's `#[RecurringCommand]` on the command. The plugin writes `db/tasks.php` by hand: it calls `Bus\ScheduledTaskProjection::row()` once per `Bus\AbstractRecurringCommandTask` subclass and boots nothing. Moodle's cron has five clock fields, one time zone and one schedule per task class, so `every:`, `timezone`, `jitter`, `transports`, a seconds field and macros such as `@daily` are refused when the container compiles and when the row is built.
 
 ## Naming
 
@@ -54,34 +54,16 @@ Capabilities and file areas share one convention, implemented by `getQualifiedNa
 
 Here `{plugin}` is the frankenstyle name with `_` replaced by `/`. External functions are named `{plugin_name}_{name}` (`ServiceDefinition::getQualifiedName()`). Generated event classes are `\{plugin_name}\event\{extension}_{name}`, with no extension prefix for `core` (`EventDefinition::getEventClassname()`); see [Event Observation](./event-observation-detail).
 
-## Generation
+## Rendering
 
-The generator sorts entries by name, so diffs stay predictable and a file that changes for an unrelated reason is easy to spot, and it writes idempotently (unchanged input leaves files untouched). It is not part of this package: the MIDDAG build tooling exposes it as the `generate:statics` console command.
-
-The command loads the consumer's extension classes, which need Moodle, so it refuses to run without a booted Moodle. It also cannot enumerate extensions by itself. A consumer therefore runs it from its own script, wired as a Composer script, that boots Moodle, collects the extension classes the plugin owns and calls `generate:statics` with:
-
-| Option                            | Purpose                                                                                                   |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `--adapter=moodle`                | The only adapter implemented (also the default)                                                           |
-| `--extension` (repeatable)        | FQCN of each extension to include; at least one is required                                                |
-| `--plugin-name`                   | Frankenstyle plugin name (required, no default), used to qualify capabilities and services               |
-| `--output-dir`                    | The plugin's `db/` directory (required)                                                                    |
-| `--target` (repeatable)           | Restrict the run to some targets; default is all: `caches`, `access`, `services`, `messages`, `hooks`, `events`, `fileareas`, `lang` |
-| `--observer-class`                | Observer class written into `db/events.php`                                                                |
-| `--event-dir`                     | Where the generated event classes go; omit to skip class generation                                       |
-| `--marker`                        | The line comment that marks a file as generated                                                            |
-| `--moodle-version`                | Moodle version (semver) used to drop incompatible definitions; defaults to `4.3.0`                         |
-| `--lang-catalog` and `--lang-dir` | Catalog class and `lang/` directory for the managed lang block; omit the catalog to skip it               |
-| `--dry-run`                       | Log what would change without writing                                                                      |
-
-The `fileareas` target only counts the file-area definitions: Moodle has no `db/fileareas.php`. The command overwrites only files that carry the marker before their first declaration and splices only lang files whose managed block is balanced; any other file at a generated path is refused, left unchanged, and makes the run fail. `db/tasks.php` is not produced by this command: a separate build command scans the task classes and writes it.
+Each definition renders its own entry with `toMoodleArray()`, and `isCompatible()` drops it on a Moodle version outside its range. The adapter has no console command and no file writer: a plugin keeps its `db/*.php` files in its repository, written by hand or rendered by its own tooling from these definitions. Sort entries by name so diffs stay predictable.
 
 ## Outside the pipeline
 
 | Path                                       | How it is maintained                                                                                                                       |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `db/install.xml`                           | By hand (XMLDB)                                                                                                                            |
-| `db/upgrade*.php`, `db/install.php`        | By hand, delegating to the adapter (`Persistence\UpgradeHelper`, `Database\Schema\XmldbSchemaAdapter`); the consumer may offer before/after install hooks to its extensions (the legacy plugin exposed `extend_local_middag_install_before` / `_after`) |
+| `db/upgrade*.php`, `db/install.php`        | By hand, delegating to the adapter (`Persistence\UpgradeHelper`, `Database\Schema\XmldbSchemaAdapter`) |
 | `lang/`                                    | By hand, except the managed block rendered from `LangDefinition` catalogs; hand-written strings outside the block are preserved            |
 | Admin settings                             | Not generated: the same typed-definition pattern, resolved at runtime by `SettingsResolver`; see [Settings & Config Keys](./settings-and-config-keys) |
 | File-area routing                          | Not generated: resolved at request time; see [File Areas](./file-areas-pluginfile-routing)                                                  |
@@ -91,9 +73,9 @@ The `fileareas` target only counts the file-area definitions: Moodle has no `db/
 | Clause                                                         | State                                                                 |
 | -------------------------------------------------------------- | --------------------------------------------------------------------- |
 | One typed definition per static kind                           | **coded** — the `Definition/` classes; review decides new kinds       |
-| Generated files are never edited by hand                       | **planned** — no check in this package                                |
 | Capability and file-area naming                                | **coded** — `getQualifiedName()` on the definitions                   |
-| Settings and file-area routing stay out of generation          | **planned** — architectural choice, no check                          |
+
+Not in the table: the static files live in the consumer plugin, so whether they are edited by hand is consumer code this package cannot check (MDL-001); keeping settings and file-area routing out of the static files is a review judgment.
 
 ---
 

@@ -63,7 +63,7 @@ Every class in `src/` carries an explicit stability tag. The default for the hos
 | Task and platform DTOs                                                                                                           | `@api`      | `Domain/Task/AdhocTaskDto`, `RunningTaskDto`, `ScheduledTaskDto`, `TaskSummaryDto`, `Domain/Platform/PluginDto`: the `@api` services return them               |
 | `Domain/*` service implementations                                                                                               | `@internal` | `EnrolmentService`, `FileService`, `GroupService`, `MessageService`, `PlatformService`, `AdhocService`, `ScheduledService`, `UserService`; consume them through their `Contract/` interface |
 | `Definition/`, `Settings/` (DSL, `SettingsResolver`, `SettingsNamingPolicy`), `Privacy/Contract/`, `Domain/File/Contract/FileAreaHandlerInterface`, `Domain/Backup/Contract/BackupStepsProviderInterface` | `@api`      | Safe to import directly                                                                                                                                       |
-| `Support/*Support`, `Support/Moodle`                                                                                             | `@api`      | Includes `DiBridgeSupport` and `RouterBridgeSupport`; except `TaskDefinitionBuilder` and `CrudConventionResolver` (`@internal`)                               |
+| `Support/*Support`, `Support/Moodle`                                                                                             | `@api`      | Includes `DiBridgeSupport` and `RouterBridgeSupport`; except `CrudConventionResolver` (`@internal`)                               |
 | `Runtime/Kernel`, `Bus/MoodleHostEventBridge`                                                                                    | `@api`      | The consumer's composition root drives them                                                                                                                   |
 | Port implementations wired by the container (`MoodleConfigResolver`, `MoodleConnectionAdapter`, `MoodleSqlDialect`, `TransactionManager`, `MoodleBootstrap`, `MoodleMaintenanceGate`), `Http/` controllers, kernel, routing and Inertia bridge, `Form/`, `Security/` implementations, `Output/NavbarService`, `Output/Widget`, `Output/AbstractBlock` | `@internal` | Bind or consume them through the framework port or the local `Contract/` interface, never by importing the concrete class                                     |
 
@@ -73,9 +73,9 @@ An `@api` class is part of the supported surface defined in [Versioning and comp
 
 | Check                                                                       | State                                                                    |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Tier A admission (call-site count, promotion criteria)                      | **planned** — no automated check                                         |
-| `@internal` classes are not imported from outside a facade or DI seam       | **planned** — no static-analysis rule restricts imports across the tags  |
-| Entities and DTOs default to `@api` unless tagged `@internal`               | **planned** — no automated check; the tag is present on every class today |
+| Every type carries exactly one of `@api`, `@internal` or `@experimental` | **coded** — `tests/Tooling/ApiStabilityTagTest.php` (`everyTypeInSrcCarriesExactlyOneStabilityTag`, `theExperimentalTypesAreTheClosedListOfApiStability`) |
+
+Not in the table: Tier A admission is a review judgment, and keeping `@internal` classes out of other packages' code is consumer code, which this package cannot check (MDL-001).
 
 ---
 

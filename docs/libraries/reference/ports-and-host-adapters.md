@@ -47,7 +47,17 @@ The framework runs each kit class against its own defaults in CI, and an adapter
 
 ## Moodle adapter
 
-`middag-io/moodle`: pending — filled by the Moodle adapter docs batch.
+`middag-io/moodle` defines no framework port: it implements the framework's contracts on Moodle's APIs, and a Symfony contract is the port wherever one fits. Every type carries `@api`, `@internal` or `@experimental`; a type with no tag is `@internal`. The rule per class, as it applies here, is in the [ports table](https://github.com/middag-io/middag-php-moodle/blob/main/API-STABILITY.md#ports):
+
+| Class | What the Moodle adapter does | Promise here |
+| ----- | ---------------------------- | ------------ |
+| A | Implements the common ports on Moodle: bootstrap, config, connection and dialect, version tracker, filesystem (`moodledata`), authenticator and capability checker, sesskey verifier, response emitter, mail transport (`email_to_user()`), cache adapter (MUC), translator (`get_string()`), the HTTP client guard (Moodle's cURL security), user context, maintenance gate, hookfile loader and host context. Each runs the framework's conformance kit in `tests/`. | The implementing class keeps its own tag; type your code against the framework contract. |
+| B | Implements the host-side ports: host event bridge, condition compiler, schema builder (XMLDB) and host session storage. | Same as A. |
+| B with one end, E | Implements framework ports the framework marks `@experimental` (the host kernel, the facade loader, the component-name resolver, the transaction manager). | A Moodle type that implements an `@experimental` framework port is `@experimental` too: a closed list in [`API-STABILITY.md`](https://github.com/middag-io/middag-php-moodle/blob/main/API-STABILITY.md#experimental-types), and its shape may change in a MINOR. |
+| C | The standalone services are not reimplemented: Moodle already owns login, password policy and sessions. The Messenger transports are Moodle's adhoc queue (`moodle-adhoc://`) and failure table (`moodle-failed://`). | `@api`. |
+| D | Host-specific concepts: `Http\Contract\RouterInterface`, the controller bases, `Security\MoodleCapabilityMap`, the settings types, the plugin definitions, the privacy contracts and the `Domain\*\Contract` services. | `@api` of this adapter, label "host-specific"; no portability promise, and the `Domain` contracts are never framework ports. |
+
+**One kernel per product.** Each Moodle plugin built on the adapter declares `final class Kernel extends \Middag\Moodle\Runtime\Kernel`; the base keeps one instance per product class, so two products on one site never share a container, a facade slot, a Model slot or a component. See [MDL-026](https://github.com/middag-io/middag-php-moodle/blob/main/docs/decisions/MDL-026-container-boot-and-host-visibility.md).
 
 ## WordPress adapter
 

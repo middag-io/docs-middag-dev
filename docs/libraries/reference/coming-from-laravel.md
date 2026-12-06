@@ -37,7 +37,17 @@ An architecture test fails on any new static point, on a listed point that has l
 
 ## Moodle adapter
 
-`middag-io/moodle`: pending — filled by the Moodle adapter docs batch.
+The rule: a Laravel name in `middag-io/moodle` does what Laravel's does, or the difference is written in [`API-STABILITY.md`](https://github.com/middag-io/middag-php-moodle/blob/main/API-STABILITY.md#static-entry-points). The adapter adds no Laravel API of its own; the facade and the Model are the framework's.
+
+**Static points**
+
+Moodle calls a plugin from `lib.php` callbacks, hooks, tasks and CLI scripts, which receive no container, so the adapter has a closed list of static entry points:
+
+- the product kernel: `final class Kernel extends \Middag\Moodle\Runtime\Kernel`, whose static methods reach the instance of that product class only; a static call on the base throws;
+- the product's facade base, which extends the framework's `AbstractFacade` and declares its own slot; the adapter ships no facade;
+- `Support\Moodle`, a static aggregator that returns a fresh, stateless `*Support` wrapper per call, for procedural code.
+
+Domain code is never required to use them: inside the container, inject the framework contract instead. See [MDL-026](https://github.com/middag-io/middag-php-moodle/blob/main/docs/decisions/MDL-026-container-boot-and-host-visibility.md).
 
 ## WordPress adapter
 

@@ -57,8 +57,9 @@ The examples assume the consumer exported its facade class `\local_example\facad
 | `configure()` never propagates exceptions and isolates failures per id | `tests/Support/DiBridgeSupportCoverageTest.php` (`testConfigureSwallowsHookErrors`, `testConfigureIsolatesAFailingExportPerId`)        | **coded**   |
 | `isAvailable()` gates the bridge to Moodle 4.4+                       | same file (`testIsAvailableReturnsTrueOnSupportedMoodle`, `testIsAvailableReturnsFalseOnUnsupportedMoodle`)                          | **coded**   |
 | Only confirmed ids are reported                                       | same file (`testGetExportedServiceIdsIsEmptyUntilConfigured`, `testGetExportedServiceIdsListsIdsAfterConfigure`)                      | **coded**   |
-| No framework code resolves through `\core\di::get()`                  | No architecture check                                                                                                                 | **planned** |
-| Exports stay manual and curated                                       | No automated check                                                                                                                    | **planned** |
+| No adapter code resolves through `\core\di::get()` | `tests/Architecture/NoCoreDiResolutionTest.php` (`noSourceResolvesFromCoreDi`) | **coded** |
+
+Not in the table: whether an export is worth keeping is a review judgment.
 
 ---
 

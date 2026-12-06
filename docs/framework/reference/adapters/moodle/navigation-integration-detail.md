@@ -21,7 +21,7 @@ Moodle offers no hook-based alternative for these four surfaces, so the callback
 
 | Step | Responsibility                                                                                                                                         |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1    | Check capability or authentication first: through `Security\Contract\CapabilityInterface` / `AuthenticationInterface` where DI is available, or the static `CapabilitySupport` / `AuthSupport` fallback in procedural code. No callback skips this step, so a navigation entry can never bypass authorization |
+| 1    | Check capability or authentication first: through the framework's `CapabilityCheckerInterface` / `AuthenticatorInterface` (bound to `Security\MoodleCapabilityChecker` and `Http\Security\MoodleAuthenticator`) where DI is available, or the static `CapabilitySupport` / `AuthSupport` fallback in procedural code. No callback skips this step, so a navigation entry can never bypass authorization |
 | 2    | Resolve the items through an extension or a service                                                                                                   |
 | 3    | Render through Moodle's navigation API (`navigation_node`, `pix_icon`, …) or an adapter renderer                                                       |
 
@@ -58,9 +58,8 @@ The two paths coexist by design. The delegation pattern above is generic Moodle 
 
 | Clause                                                       | State                                       |
 | ------------------------------------------------------------ | ------------------------------------------- |
-| Every navigation callback checks capability or auth first    | **planned** — code review in the consumer   |
-| Callbacks only delegate                                      | **planned** — code review in the consumer   |
-| The four callbacks stay regardless of registry adoption      | **planned** — code review                   |
+
+Not in the table: the navigation callbacks live in the consumer plugin, so checking their capability test and their delegation is consumer code this package cannot check (MDL-001); keeping the four callbacks is a review judgment.
 
 ## Related
 

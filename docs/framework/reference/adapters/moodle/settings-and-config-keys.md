@@ -107,9 +107,9 @@ Each extension with settings keeps one such enum as the source of truth for its 
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------- |
 | `DEFAULT_PREFIX` is the neutral `mdglib_`                       | `tests/Settings/SettingsNamingPolicyTest.php` (`defaultPolicyProducesTheNeutralLibraryKeys`)                            | **coded**   |
 | A custom policy works without affecting the default            | same file (`clientPolicyProducesClientKeysWithoutAffectingTheDefault`, `resolverInstanceResolvesKeysUnderItsInjectedPolicy`, `settingAdoptsTheInjectedPolicyForItsConfigName`); `tests/Settings/AbstractSettingCoverageTest.php` (`useNamingPolicyOverridesTheDefaultPolicyUsedByResolveConfigName`) | **coded**   |
-| Extensions never instantiate `admin_setting_*`                 | No static-analysis rule                                                                                                | **planned** |
-| Runtime reads never call `get_config()` directly               | No static-analysis rule                                                                                                | **planned** |
-| Lazy options resolve only at render time                       | Code review                                                                                                            | **planned** |
+| The library builds `admin_setting_*` objects only in `Settings/` | `tests/Architecture/AdminSettingsOnlyInSettingsTest.php` (`noAdminSettingIsBuiltOutsideSettings`, `theRuleSeesEveryFormOfAnAdminSetting`) | **coded** |
+
+Not in the table: that consumer code reads settings only through the resolver is consumer code this package cannot check (MDL-001), and when lazy options resolve is a review judgment.
 
 ---
 

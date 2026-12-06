@@ -62,7 +62,8 @@ The cost is a bespoke plugin that must track Moodle's `requirejs.php` expectatio
 | Clause                                                                 | State                                  |
 | ---------------------------------------------------------------------- | -------------------------------------- |
 | Theme inheritance is gated by the setting; invalid colors are rejected | **coded** — `ThemeSupport`             |
-| AMD path rewriting matches Moodle's loader                             | **planned** — no check in the adapter  |
+
+Not in the table: that the AMD path rewriting matches Moodle's loader is checked in review against each Moodle version; no test in the package covers it.
 
 ---
 
