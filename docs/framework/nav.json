@@ -11,6 +11,10 @@
   "howTo": {
     "items": [
       {
+        "file": "how-to/write-a-host-adapter",
+        "label": "Writing a Host Adapter"
+      },
+      {
         "file": "how-to/pre-pr-boundary-checklist",
         "label": "Pre-PR Boundary Checklist"
       },
@@ -25,6 +29,10 @@
       {
         "file": "explanation/overview",
         "label": "Overview, Requirements & Install"
+      },
+      {
+        "file": "explanation/thesis",
+        "label": "Framework Thesis"
       },
       {
         "file": "explanation/architecture",
@@ -167,8 +175,12 @@
       {
         "label": "Reactive & Hook Model",
         "order": 6,
-        "files": ["reference/hooks-public-surface"],
+        "files": ["reference/events-hooks-host-bridge", "reference/hooks-public-surface"],
         "labels": [
+          {
+            "file": "reference/events-hooks-host-bridge",
+            "label": "Events × Hooks × Host Bridge"
+          },
           {
             "file": "reference/hooks-public-surface",
             "label": "Hooks — Public Surface & Naming"

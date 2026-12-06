@@ -19,20 +19,20 @@ return InertiaAdapter::render('Dashboard', ['items' => $items]);   // component 
 return InertiaAdapter::page($pageContract);                        // a middag-io/ui PageContract or Fragment
 ```
 
-`InertiaResponse` reads the `X-Inertia` request header: an Inertia visit gets the JSON page object (`X-Inertia: true`, `Vary: X-Inertia`); a first visit gets the HTML bootstrap shell. Host-page and JSON responses come from the controller bases instead; see [Rendering Mode Selection](./rendering-mode-selection).
+`render()` and `page()` return the `InertiaResponse` unconverted: the controller returns it, and `InertiaRequestListener` turns it into the HTTP response on `kernel.view`, for the main request it serves. A sub-request, or a guest product inside another product's request, gets a `LogicException` instead of a page built with the serving product's props. `InertiaResponse` reads the `X-Inertia` request header: an Inertia visit gets the JSON page object (`X-Inertia: true`, `Vary: X-Inertia`); a first visit gets the HTML bootstrap shell. Host-page and JSON responses come from the controller bases instead; see [Rendering Mode Selection](./rendering-mode-selection).
 
 ## Shared props
 
-`InertiaManager::share($key, $value)` (also `InertiaAdapter::share()`) registers a prop sent with every Inertia response. Pass a closure to defer the cost: shared closures are resolved once per response by `InertiaResponse`, and a partial reload skips the closures of keys it did not request. `InertiaManager::flush()` clears the map for long-running workers and tests.
+Shared props come only from services that implement `SharedPropsProviderInterface::provide(Request $request): array`. The interface autoconfigures the tag `middag.inertia.shared_props`. A provider is a private service that `InertiaRequestListener` reaches through the tagged iterator of its own container, in the order of the tag's `priority` (highest first). The listener calls the providers once, on the main request, and shares each returned key. A value that costs anything is returned as a `Closure`, resolved when the page is built, and skipped by a partial reload that did not request its key. Two providers that return the same key throw a `LogicException` naming both services. `InertiaConfiguration` has no shared-props argument any more.
 
-The framework itself shares only these keys:
+The framework itself shares only these keys, and a provider that returns one of them throws:
 
 | Prop | Registered by |
 | --- | --- |
-| `flash`, `errors` | `ShareFlashMiddleware` (one-shot session flash and validation errors) |
-| `csrf_token` | `VerifyCsrfMiddleware` |
+| `flash`, `errors` | `FlashShareListener` (one-shot session flash and validation errors) |
+| `csrfToken` | `CsrfTokenShareListener` |
 
-Everything else is host composition. The Moodle adapter, for example, registers `navigation`, `auth`, `theme`, `scope`, `flash`, `errors`, `csrf_token` and `locale` in its `InertiaSharedProps`, building `navigation`, `auth`, `theme`, `flash` and `errors` from the `middag-io/ui` value objects ([Shared props](./ui/wire-contract#shared-props)). Since `middag-io/moodle` 1.23.0, `errors` comes from the framework's `FlashBag::pullErrors()`: a `FormErrors`, or a `FormErrorBags` when the request named an error bag, always a JSON object. A shared prop whose value or closure resolves to `null` is left off the wire (`InertiaResponse`); a local prop keeps its `null`.
+Everything else is host composition: an adapter registers its own shared props (identity, navigation, locale) as provider services of the product's container, building them from the `middag-io/ui` value objects ([Shared props](./ui/wire-contract#shared-props)). `errors` comes from `FlashedErrors::pull()`: a `FormErrors`, or a `FormErrorBags` when the request named an error bag, always a JSON object. A shared prop whose value or closure resolves to `null` is left off the wire; a local prop keeps its `null`.
 
 ## Redirects
 

@@ -10,10 +10,6 @@ A platform-agnostic PHP framework for building business domains that do not depe
 
 See [Architecture](./architecture) for the four pillars, the OSS × proprietary boundary, the concern-first 3-tier layout, the bridge contracts, and the Active-Record / Eloquent compatibility matrix. See [Bootstrap](./bootstrap-lifecycle) for the boot phases, what the kernel provides at boot, and the bridge contracts an adapter implements.
 
-::: info Status: in progress
-This page states the `2.x` line of the library family. Support starts at `2.0.0`. One part is still in progress: the generated reference of the `@api` surface, marked below.
-:::
-
 ## Who it is for
 
 - Developers who build a business domain once and run it standalone, in Moodle or in WordPress.
@@ -78,11 +74,11 @@ The contract reference is on this hub, one page per topic:
 | `Exception`                                            | [Exception Hierarchy](../reference/exception-hierarchy)                                                                                                         |
 | `Logging`, `Observability`                             | [Logging & Observability](../reference/logging-and-observability)                                                                                               |
 | `Filesystem`, `Mail`, `Security`, `Translation` | [Adapter Port Catalog](../reference/bridge-contracts)                                                                                                       |
-| `Shared`                                               | No curated page. The DTO contract and base, `#[TrustedOutput]`, `SyncResult`, `DebugMode`, `Operator` and the generic utilities (`Arr`, `Debug`, `Environment`, `Inflector`, `Typing`, `Uuid`) are covered by the generated `@api` reference, in progress |
+| `Shared`                                               | No curated page. The DTO contract and base, `#[TrustedOutput]`, `SyncResult`, `DebugMode`, `Operator` and the generic utilities (`Arr`, `Debug`, `Environment`, `Inflector`, `Typing`, `Uuid`) are covered by the generated `@api` reference |
 
 The ports a host adapter implements, including the neutral component identity `HostComponentContextInterface`, are in [Adapter Port Catalog](../reference/bridge-contracts). The reactive seams `HostEventBridgeInterface` and `SignalDispatcherInterface` are in [Hooks — Public Surface & Naming](../reference/hooks-public-surface). The boot-failure seam `ComponentNameResolverInterface` is in [Bootstrap](./bootstrap-lifecycle).
 
-In progress: the generated reference of the `@api` surface is not published yet ([Documentation publication](/libraries/reference/publication#generated-api-reference)).
+The generated reference of the `@api` surface is on this hub, built from each release tag: <a href="/api/middag-php-framework/latest/">middag-php-framework API reference</a> ([Documentation publication](/libraries/reference/publication#generated-api-reference)).
 
 ## Changelog and releases
 

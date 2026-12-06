@@ -4,125 +4,124 @@ title: 'framework — Attribute Routing & Auth Model Reference'
 
 # Attribute Routing & Auth Model
 
-Reference for `middag-io/framework`'s `#[Route]`/`#[Auth]` attribute model: controller shapes, the parameter resolver chain, the auth pipeline, and CSRF. Backs [FW-002](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-002-attribute-routing-controller-auth-model.md).
+Reference for `middag-io/framework`'s `#[Route]` and `#[Auth]` attribute model: controller shapes, how routes load, argument resolution, the access gate (login, capability, CSRF) and what stays with the host. Backs [FW-002](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-002-attribute-routing-controller-auth-model.md), [FW-019](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-019-argument-resolution-and-input.md), [FW-020](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-020-access-and-security-invariant.md) and [FW-021](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-021-session-flash-and-csrf.md).
 
 ## Attribute usage
 
 ```php
-#[Route(path: '/items', name: 'items_index', methods: ['GET'])]
-#[Auth(login: true, capabilities: ['local/middag:manage'])]
-public function index(): Response { ... }
+#[Route('/items', name: 'items_index', methods: ['GET'])]
+#[Auth(capabilities: ['reports.view'])]
+public function index(): Response { /* ... */ }
 
-#[Route(path: '/ping', name: 'ping', methods: ['GET'])]
+#[Route('/ping', name: 'ping', methods: ['GET'])]
 #[Auth(login: false)]
-public function ping(): JsonResponse { ... }
+public function ping(): JsonResponse { /* ... */ }
 ```
 
-`#[Route]` is Symfony's `Attribute\Route` (`Symfony\Component\Routing\Attribute\Route`), never `Annotation\Route`. `#[Auth]` (`Middag\Framework\Http\Attribute\Auth`) is read by reflection on the method first, then the class if the method carries none — **method wins over class, no attribute means open (public route)**.
+`#[Route]` is Symfony's `Symfony\Component\Routing\Attribute\Route`. `#[Auth]` (`Middag\Framework\Http\Attribute\Auth`) is repeatable and may target a function (a closure). Declarations are joined and every one must be granted: login is required if any declaration requires it, and the capability requirements are the union. They come from the whole path of the action: the executed method and its prototypes, the concrete class, its ancestors and the traits of all of them. An opt-out (`login: false`) counts only in the body of the concrete class, and `#[Auth]` on an interface is refused with a `LogicException`.
+
+`#[Auth]` is not Symfony's `#[IsGranted]`. It has no voters, no expression and no subject; it declares a capability requirement that the host's checker resolves, and a refusal is always a 401 or a 403.
+
+## How routes load
+
+`RouteLoader` reads `#[Route]` with Symfony's own attribute class loader, so a route is built as Symfony builds it: every argument applies (`methods`, `requirements`, `defaults`, `host`, `schemes`, `condition`, `priority`, `alias`, localized paths and `env`), a class-level `#[Route]` gives the path and name prefix, and a method parameter with a default makes its placeholder optional. Two differences are deliberate: a route with a `condition` throws when it loads, not when a request reaches it, if `symfony/expression-language` is missing, and a `env` route exists only when the loader is given that environment. The `_controller` default is the array `[class, method]`.
+
+A routed controller must be a registered service tagged `controller.service_arguments`. Add `#[AsController]`, implement `ControllerInterface`, let service discovery find its `#[Route]`, or define it in the service configuration. The loader registers nothing and refuses any other class with a `LogicException` that names it. In the standalone composition, the routes come from the controller services discovery registered. Matching is Symfony's redirecting matcher: an unknown path is a 404, another method is a 405 with `Allow`, and a trailing-slash or scheme difference is a 301.
 
 ## Controller shapes
 
 | Mode | Base class | Notes |
 |---|---|---|
-| Server-rendered page | `Http/Controller/AbstractController.php`, composed with a host-adapter template renderer | The host template engine (Mustache, Blade, ...) is adapter-side composition, not a separate framework base class — the framework itself is host-neutral |
-| JSON API | `Http/Controller/AbstractApiController.php` | Forces every response to JSON (`isJson()` hardwired `true`); wraps payloads in a `{success, data, ...}` envelope, errors in `{success: false, message, error_code, debug?}` |
-| Inertia SPA | `Http/Controller/AbstractController.php` + `InertiaAdapter::render()` | See [FW-006](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-006-inertia-spa-bridge.md) |
+| Plain action | None, or `AbstractController` | Any class under `src/` with `#[Route]` works. `AbstractController` adds Symfony-named helpers: `redirect()`, `redirectToRoute()`, `generateUrl()` and `createNotFoundException()`, plus `flash()` and `jsonResponse()`. |
+| JSON API | `AbstractApiController` | Always answers JSON, with the error helpers of the `ApiResponses` trait (`errorResponse()`, `created()`, `notFound()` and the rest). |
+| Inertia SPA | `AbstractController` and `InertiaAdapter::render()` | The action returns the `InertiaResponse`; the kernel turns it into the HTTP response. See [Inertia Protocol](./inertia-protocol). |
 
-## Parameter resolver chain
+An action may also return an array, a `JsonSerializable` or another object, and the kernel answers JSON. `null` or a scalar is a `LogicException`. On a host, the controller extends the adapter's base controller, and the host template engine is adapter-side composition.
 
-Fixed order, first resolver that can resolve a given parameter wins. Built per-request in `HttpKernel::buildParameterResolver()`, so request-bound resolvers share the same `Request` instance the kernel used (route params already populated in `$request->attributes`):
+## Argument resolution
 
-| Order | Resolver | File |
+Symfony's `ArgumentResolver` fills the action's arguments by name. The framework adds its own value resolvers, with these priorities (a higher one runs first):
+
+| Priority | Resolver | Resolves |
 |---|---|---|
-| 1 | Request object | `Http/Resolver/RequestResolver.php` |
-| 2 | Form request | `Http/Resolver/FormRequestResolver.php` |
-| 3 | Form bridge (`AbstractForm`) | `Http/Resolver/FormResolver.php` |
-| 4 | Validated DTO (`#[ValidatedDto]`) | `Http/Resolver/ValidatedDtoResolver.php` |
-| 5 | Container-resolved service | `Http/Resolver/ContainerResolver.php` |
-| 6 | Inertia-aware parameter | `Http/Resolver/InertiaResolver.php` |
-| 7 | Route parameter | `Http/Resolver/RouteParameterResolver.php` |
+| 120 | Request and session | The `Request` and the `Session` |
+| 110 | Inertia entry, form, form request | A class tagged `middag.inertia_entry`, a `FormInterface`, a `FormRequestInterface` |
+| 100 | Backed enum, uid, date, route scalar | A route value coerced to the declared type; a value that cannot be coerced is a 404 |
+| -50 | Service | A service from the controller's argument locator |
+| -100 / -150 | Default, variadic | The default, or `null` for an absent nullable argument; a variadic |
+| -200 / -250 | Guards | An untagged controller, and a closure that asks for a service: an explicit error |
 
-`MethodParameterResolver` (`Http/Resolver/MethodParameterResolver.php`) is the dispatcher that walks this ordered list per controller-method parameter — it is not itself a chain member. `FormResolver` bridges `AbstractForm` (see the FW-003 ADR); `ValidatedDtoResolver` backs the `#[ValidatedDto]` path (see `architecture.md` §9.3).
+A DTO comes from Symfony's `#[MapRequestPayload]`, `#[MapQueryString]` and `#[MapUploadedFile]`; a failed validation is the framework's 422. `#[ValidatedDto]` no longer exists. See [Form Lifecycle & Validation](./form-lifecycle-and-validation).
 
-## Plugin-aware URL generation
+## Request pipeline: order and gate behaviour
 
-Symfony's `RequestContext` doesn't natively support multiple base URLs per route. `RouteLoader` (`Http/Routing/RouteLoader.php`) scans `#[Route]` attributes into a plain `RouteCollection`; it is explicitly designed for extension — "platform-specific route loaders extend this with adapter-specific base URL resolution." Resolving a multi-base-URL scheme for a specific host (e.g. producing a Moodle-native URL) is host-adapter territory, not a framework contract.
+For one controller action the kernel runs, in this order:
 
-## Request pipeline — order and gate behavior
-
-`HttpKernel::handle()` runs these stages for a controller action, in this order, before any action code executes:
-
-1. Route match against the pre-built `RouteCollection`.
-2. Auth flags from `#[Auth]` (`HttpKernel::applyRouteAuth()`): `setRequireLogin()`, then `setRequireCapabilities()` when `capabilities` is non-empty, then `setRequireCapabilityRequirements()` when `requirements` is non-empty and the controller implements `CapabilityRequirementAwareInterface`.
-3. `applyPlatformAuth()` — a no-op in the framework; adapters (Moodle, WordPress) override it to read their own platform-specific attributes (e.g. `#[Sesskey]`, `#[Nonce]`) and apply additional flags. A route marked `#[Auth(login: false)]` returns before this step: the controller is told to skip its own auth pass (`PublicRouteAwareInterface::disableAuthentication()`, when implemented) and `applyPlatformAuth()` is not called.
-4. The OSS login gate (`guardAuthenticatedAccess()`, below).
-5. `preHandle()`. The Moodle controller bases make it `final` and run it once per request; a Moodle controller configures its route in `configureRoute()`, which runs before the login and capability checks.
-6. Parameter resolution through the resolver chain above.
-7. Route middleware: registrar-declared middleware from the route defaults (outermost), then class-level `#[Middleware]`, then method-level `#[Middleware]`.
+1. The router matches the route.
+2. `kernel.controller`: the access gate decides login, then capability, then CSRF. The first check that fails ends the decision, so an anonymous caller gets a 401, never a capability or a validation error.
+3. The CSRF token is shared with the page.
+4. Route middleware `before()`, outermost first.
+5. Adapter listeners, below priority 64.
+6. The controller lifecycle hands the request to the controller.
+7. Argument resolution, then `#[Map*]` validation.
 8. The action.
+9. On the way out: route middleware `after()`, and the response listeners.
 
-Closure controllers skip stages 2 to 6: they have no class or method to reflect, so only the registrar-declared middleware chain wraps them.
+Because the gate and the middleware run first, a refused request has not parsed its body or coerced a route value. The controller and the services it injects are built before the gate decides, so a constructor must do no work with effects. A refusal is raised through `RefuseController`, so the action's arguments are never resolved. The full event map is in the [request lifecycle](https://github.com/middag-io/middag-php-framework/blob/main/docs/request-lifecycle.md).
 
-**Unresolvable middleware fails closed.** Each middleware id must be bound in the container or name an existing class implementing `RouteMiddlewareInterface`. Anything else throws a `RuntimeException` before the action runs, which the kernel maps to a 500; a malformed middleware route default throws `InvalidArgumentException`. A misdeclared chain never results in the action running unprotected.
+### Route middleware
 
-**`#[Auth]` overrides, `#[Middleware]` stacks.** Both attributes are read from the method and the class, with opposite merge rules. `#[Auth]` is an override: a method-level attribute replaces the class-level one, so the most specific requirement is authoritative. `#[Middleware]` stacks: class-level and method-level entries accumulate (class outermost, method innermost, each in declaration order), and an id named by more than one source runs once, at its outermost position.
+[`#[Middleware]`](https://github.com/middag-io/middag-php-framework/blob/main/src/Http/Attribute/Middleware.php) stacks while `#[Auth]` overrides: class-level and method-level entries accumulate (class outermost, method innermost), and an id named by more than one source runs once, at its outermost position. A registrar declares middleware on the route defaults under two keys, `_middleware` and `_without_middleware`, both lists of ids; `_without_middleware` is subtracted from the whole merged list, an attribute contribution included. The broader scope wraps the narrower one: route defaults, then class, then method, then the action. See [HTTP kernel, PSR-15 edge and middleware](./psr15-bridge-and-middleware).
 
-**Route defaults: the registrar's two keys.** A route registrar (a host adapter, or a fluent route facade downstream) declares middleware on the Symfony route defaults under two keys, both plain `list<string>` of middleware ids: `_middleware` (`RouteMiddlewareStack::MIDDLEWARE_DEFAULT`) and `_without_middleware` (`RouteMiddlewareStack::WITHOUT_MIDDLEWARE_DEFAULT`). `RouteMiddlewareStack` reads both and appends the attribute chain inside them. The broader declaration scope wraps the narrower one, so a group declared at registration runs outermost:
+## The access gate
 
-```
-route defaults → class #[Middleware] → method #[Middleware] → action
-```
+Access is decided by one function, `AccessGate::decide()`, which `RouteAccessListener` calls on `kernel.controller` at priority 128. `AccessRequirementReader` is the only code that reads `#[Auth]` and `#[Csrf]`.
 
-- An id named by more than one source runs once, at its first (outermost) position.
-- `_without_middleware` is subtracted from the whole merged list. It removes an id inherited from an enclosing group and an id contributed by a `#[Middleware]` attribute alike. A registrar therefore records the exclusion list next to the inclusion list instead of pre-subtracting it: the attribute half of the chain is not visible at registration time.
-- A route that declares neither key gets an empty registrar chain; only its attributes apply.
+**With an authenticator bound, a route without `#[Auth]` requires login.** `#[Auth(login: false)]` in the body of the concrete controller declares a route public; without an authenticator a route without `#[Auth]` is public. `AccessDefault` (`RequireLogin` or `Public`) comes from the authenticator, and a pair that disagrees fails the boot. `middag:routes:access --changed` lists the routes whose access changes because an authenticator is bound, and `--strict` makes the exit status 1 when there is one.
 
-**The login gate is OSS-enforced, conditionally.** When `#[Auth(login: true)]` applies and an `AuthenticatorInterface` implementation is bound in the container, an unauthenticated request is denied:
+**A declaration whose port is missing fails the boot**, naming the route, the class and the action: `#[Auth]` with no `AuthenticatorInterface`, and a capability with no `CapabilityCheckerInterface`. What the boot cannot see (a closure) is refused at runtime: a missing authenticator is a 401 for every client and never a redirect, and a missing or throwing checker is a 403.
 
-| Request kind | Failure response |
+How a refusal is answered:
+
+| Request kind | Response |
 |---|---|
-| Inertia (`X-Inertia` header present) | `409` + `X-Inertia-Location` header — the client does a full browser visit to the login path |
-| JSON/XHR API | throws `MiddagAuthenticationException` → `401` |
-| Plain browser visit | `303` redirect to `AuthenticatorInterface::loginPath()` |
+| Inertia visit | `409` with `X-Inertia-Location` set to the login URL |
+| Client that expects JSON | `401` with `WWW-Authenticate` (`Session` by default; the parameter `middag.auth_challenge` sets another scheme) |
+| Plain browser visit | `303` to the login URL, and the requested page is saved in the session when the request carries one |
+| Refused capability | `403` with the code `forbidden` |
+| Refused CSRF | `403` with the code `csrf_token_mismatch` |
 
-When no `AuthenticatorInterface` is bound, the gate is inert (returns `null`/allows the request) — this is how host-delegated auth (Moodle, WordPress, which wire `setRequireLogin()` to their own platform checks instead) stays unaffected by the OSS gate. The Moodle adapter answers a refusal the Moodle way: a browser without a login is redirected to the Moodle login page, an Inertia visit gets `409` with `X-Inertia-Location`, a JSON caller gets `401`, and a logged-in caller who is refused gets `403` (Moodle's permission page in HTML).
+**CSRF is the third check of the same function.** It runs whenever an authenticator or a session is bound, so a composition with a session and no login is protected too. A safe method passes; any other method needs a valid token and a request that does not come from another origin. A route that authenticates by token opts out with `#[Csrf(disabled: true)]`, and `middag:routes:access --strict` lists each opt-out. The token is read from the `X-CSRF-Token` or `X-XSRF-TOKEN` header or the `_token` field. A valid token from another origin is refused, and an overridden method (`_method=OPTIONS` on a POST) is not safe. The refusal is never a 419.
 
-**The capability gate is adapter-enforced, not OSS-enforced.** `AbstractController::setRequireCapabilities()` is a no-op by default. The framework kernel never throws `MiddagAuthorizationException` itself — a host adapter's controller subclass overrides `setRequireCapabilities()` (string surface) and/or implements `CapabilityRequirementAwareInterface::setRequireCapabilityRequirements()` (rich surface) to perform the actual capability check and decide the failure response (typically `403` via `MiddagAuthorizationException` for an API controller, or a host-specific redirect/error page for a page controller).
+## What stays with the host
 
-## CSRF
-
-`Http/Middleware/VerifyCsrfMiddleware.php` is a host-neutral PSR-15 middleware, independent of the exception hierarchy above: for unsafe methods (`POST`/`PUT`/`PATCH`/`DELETE`) it validates a token from the `X-CSRF-Token`/`X-XSRF-TOKEN` header or a `_token` body field, and returns a plain `419` response directly ("CSRF Token Mismatch") on failure — it does not throw `MiddagAuthorizationException`. Safe methods (`GET`, etc.) pass straight through. It also shares the current token as the Inertia `csrf_token` prop and sets a JS-readable `XSRF-TOKEN` cookie (`SameSite=Lax`) so the client can echo the token back automatically.
-
-The Moodle adapter does not register `VerifyCsrfMiddleware`: its controller bases verify the Moodle sesskey instead, on by default. `AbstractController` and `AbstractApiController` run the check in `preHandle()` (`verifyCsrf()`), before parameter resolution and the action, for every non-idempotent request that rides a Moodle session. The token is read from `X-CSRF-Token`, `X-XSRF-TOKEN`, the `sesskey` payload or query field, or `_token`, and a missing or wrong token throws `MiddagAuthorizationException` (403). A request with no Moodle session and a route marked `#[Sesskey(require: false)]` are exempt (`MoodleHttpKernel::applyPlatformAuth()` reads that attribute, method then class); `AbstractApiController` also exempts public routes and requests authenticated with a `wstoken`. The Moodle kernel refuses `#[Auth]` on a controller that does not extend one of these bases, including an `#[Auth]` on a trait method aliased to the action. The sesskey is published as the `csrf_token` Inertia shared prop (`InertiaSharedProps`) and as the `XSRF-TOKEN` cookie (`MoodleHttpKernel`), so Inertia visits pass the check with no client change.
-
-## `#[Auth]` capability requirements
-
-`Http/Attribute/Auth.php` keeps `capabilities: list<string>` as first-class, plus a `requirements: list<CapabilityRequirement>` field:
-
-- `CapabilityReference` (`Http/Auth/CapabilityReference.php`) — a host-neutral `{key, host}` pair identifying a capability.
-- `CapabilityRequirement` (`Http/Auth/CapabilityRequirement.php`) — wraps a bare string, a `CapabilityReference`, a `CapabilityDefinitionInterface` instance, or a `CapabilityDefinitionInterface` class-string, plus free-form `options` (e.g. a Moodle `contextlevel`).
-- `CapabilityDefinitionInterface` (`Http/Contract/CapabilityDefinitionInterface.php`) — implemented by a host/domain object that needs to describe a capability beyond a bare string key.
-
-`Auth::__construct()` normalizes every `capabilities`/`requirements` entry passed in through `CapabilityRequirement::listFrom()`, then re-derives the flat `capabilities: list<string>` string surface from the resulting requirement list — so the string surface and the rich surface never drift apart. A controller opts into the rich surface by implementing `CapabilityRequirementAwareInterface`; the kernel calls it in addition to (not instead of) the string-surface `setRequireCapabilities()`, so adapters that only implement the string surface keep working unchanged.
+- **Capabilities.** The framework asks `CapabilityCheckerInterface`; the host (or the app) decides what a capability token means. The standalone `SessionCapabilityChecker` grants only the system scope, from the capabilities `login()` stored.
+- **Login policy.** A host binds `HostLoginPolicyInterface` when its own settings can require a login on a route the gate grants, or keeps the page to return to in its own store.
+- **Platform attributes.** An adapter registers a `kernel.controller` listener below priority 64, which runs after the gate for every dispatched route, a public one included. On Moodle the sesskey and, on WordPress, the nonce sit behind the CSRF verifier port; each adapter's own reference says how.
+- **Host session and token.** A host supplies its session storage and its CSRF token behind the ports of [Adapter Port Catalog](./bridge-contracts).
 
 ## Auth session primitive
 
-`AuthenticatorInterface` (`Http/Contract/AuthenticatorInterface.php`) is the standalone OSS authentication primitive — it owns *session state* (who is logged in), not credential verification: the application verifies credentials against its own user store, then calls `login(int $userId, array $attributes = [])`; `check()`/`id()`/`user()`/`logout()`/`loginPath()` round out the contract. Binding an implementation to this interface in the container is what makes `#[Auth(login: true)]` enforce (see the login gate above); leaving it unbound leaves host-delegated auth (Moodle, WordPress) unaffected.
+`AuthenticatorInterface` is the standalone authentication primitive. It owns session state (who is logged in), not credential verification: the application verifies credentials against its own user store, then calls `login(int|string $userId, array $attributes = [])`. `check()`, `id()`, `user()`, `logout()` and `loginPath()` round out the contract, and the id is `int|string` so a host with UUIDs needs no cast. The standalone `SessionAuthenticator` rotates the session id and the CSRF token on login, and invalidates the session on logout. Binding an implementation is what makes `#[Auth]` enforce.
+
+## `#[Auth]` capability requirements
+
+`#[Auth]` keeps `capabilities: list<string>` as first-class, plus a `requirements: list<CapabilityRequirement>` field:
+
+- `CapabilityReference`  — a host-neutral `{key, host}` pair identifying a capability.
+- `CapabilityRequirement`  — wraps a bare string, a `CapabilityReference`, a `CapabilityDefinitionInterface` instance, or a `CapabilityDefinitionInterface` class-string, plus free-form `options` (e.g. a Moodle `contextlevel`).
+- `CapabilityDefinitionInterface`  — implemented by a host/domain object that needs to describe a capability beyond a bare string key.
+
+`Auth::__construct()` normalizes every `capabilities` and `requirements` entry through `CapabilityRequirement::listFrom()`, then re-derives the flat string list from the result, so the two surfaces never drift apart. The access gate hands the requirements to the bound `CapabilityCheckerInterface`, which is where a host decides what a capability means.
 
 ## Anti-patterns
 
-- Calling a host's native capability check directly instead of going through `#[Auth]` + the controller's capability hook.
-- Performing auth checks in a controller constructor instead of `#[Auth]` or inside the action body.
-- Requiring a CSRF/session-token check on a `GET` route — that check exists to protect mutations, and `VerifyCsrfMiddleware` only inspects unsafe methods.
-- Checking a capability inside a template/view instead of passing a pre-computed boolean prop.
-- Swallowing `MiddagAuthorizationException` silently instead of letting it propagate to the kernel's exception mapping.
+- Calling a host's native capability check directly instead of going through `#[Auth]` and the checker port.
+- Performing auth checks in a controller constructor: it runs before the gate decides.
+- Requiring a CSRF token on a `GET` route: the check exists to protect mutations.
+- Opting a route out of CSRF with `#[Csrf(disabled: true)]` for anything but token-authenticated calls.
+- Checking a capability inside a template instead of passing a pre-computed boolean prop.
+- Swallowing `MiddagAuthorizationException` instead of letting it propagate to the kernel's exception mapping.
+- Registering a `kernel.controller` listener at priority 64 or above: the container refuses it.
 
-## Route collection and boot-time cost
-
-`RouteLoader` scans `#[Route]` attributes off controllers into a `RouteCollection`, but the OSS `HttpKernel` only receives a pre-built collection: the host assembles routes (a standalone app lists them; the adapters ship their own loaders). Scanning is a boot-time cost that a host can cache, not a per-request cost; the collection grows linearly with the number of registered controllers.
-
-The host-adapter bridge contracts that resolve user, session and capability data (`UserContextResolverInterface` and siblings) are listed in [Bridge Contracts](./bridge-contracts).
-
----
-
-Decision record: MDL-022 in [`middag-php-moodle/docs/decisions`](https://github.com/middag-io/middag-php-moodle/tree/main/docs/decisions).
+The host-adapter contracts that resolve user, session and capability data are listed in [Bridge Contracts](./bridge-contracts).

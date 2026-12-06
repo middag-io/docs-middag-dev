@@ -1,59 +1,5 @@
 ---
 title: 'Principles & Patterns'
-source:
-  - repo: middag-io/middag-php-framework
-    commit: 864faac0a621d2914e56924ad9c80bcf53921da5
-    paths:
-      - src/Database/Contract/ConnectionAdapterInterface.php
-      - src/Database/Contract/ConnectionInterface.php
-      - src/Database/Contract/RecordConnectionInterface.php
-      - src/Database/Contract/SqlDialectInterface.php
-      - src/Database/StandardSqlDialect.php
-      - src/Database/MysqlSqlDialect.php
-      - src/Database/PrefixingSqlDialect.php
-      - src/Database/PdoConnectionAdapter.php
-      - src/Mail/Contract/MailerInterface.php
-      - src/Mail/NullMailer.php
-      - src/Observability/Contract/ErrorReporterInterface.php
-      - src/Observability/NullErrorReporter.php
-      - src/Observability/SentryErrorReporter.php
-      - src/Filesystem/Contract/FilesystemInterface.php
-      - src/Filesystem/LocalFilesystem.php
-      - src/Filesystem/FlysystemFilesystem.php
-      - src/Kernel/Contract/MaintenanceGateInterface.php
-      - src/Kernel/Bootstrap/NullMaintenanceGate.php
-      - src/Kernel/Contract/BootFailurePolicyInterface.php
-      - src/Kernel/Bootstrap/BootRethrowFailurePolicy.php
-      - src/Kernel/Bootstrap/BootIsolateFailurePolicy.php
-      - src/Kernel/ContainerFactory.php
-      - src/Kernel/Contract/HostEventBridgeInterface.php
-      - src/Kernel/Contract/HookManagerInterface.php
-      - src/Kernel/Manager/HookManager.php
-      - src/Kernel/Module/AbstractModule.php
-      - src/Http/HttpKernel.php
-      - src/Http/HttpKernelFactory.php
-      - src/Http/Contract/ExceptionRendererInterface.php
-      - src/Http/DefaultExceptionRenderer.php
-      - src/Http/Contract/RouteMiddlewareInterface.php
-      - src/Http/Controller/AbstractController.php
-      - src/Http/Contract/RetryPolicyInterface.php
-      - src/Bus/Retry/RetryPolicyInterface.php
-      - src/Bus/Retry/MultiplierRetryPolicy.php
-      - src/Bus/Contract/CommandInterface.php
-      - src/Bus/Command/AbstractCommand.php
-      - src/Bus/Command/CommandWorker.php
-      - src/Bus/Attribute/AsCommandHandler.php
-      - src/Bus/Attribute/Schedule.php
-      - src/Bus/Contract/MessageBusInterface.php
-      - src/Bus/Contract/SignalDispatcherInterface.php
-      - src/Bus/MessageBusFactory.php
-      - src/Bus/Middleware/ProfilingMiddleware.php
-      - src/Logging/LoggerFactory.php
-      - src/Persistence/Repository/AbstractRepository.php
-      - src/Exception/MiddagException.php
-      - src/Shared/Util/Arr.php
-      - src/Shared/Util/Inflector.php
-      - src/Runtime/StandaloneRuntime.php
 ---
 
 # Principles & Patterns
@@ -93,9 +39,7 @@ streaming, `SqlDialectInterface` for dialect rendering) and adds only capability
 tables, records and SQL, never domain types: mapping rows to entities happens above it, in
 repositories.
 
-Two interfaces that share a name show the same rule. `Bus\Retry\RetryPolicyInterface` decides whether
-a queued item is retried and how long to wait, with no host dependency. `Http\Contract\RetryPolicyInterface` decides the same for an outbound HTTP attempt, from the
-attempt number, the response status and a `Retry-After` header. Each has its own reason to change, so they stay separate.
+Retry shows the same rule. Messenger's retry strategy decides whether a queued message is retried and how long to wait, per transport, and the HTTP client's retry decides the same for an outbound request, from the attempt number, the response status and a `Retry-After` header. Each has its own reason to change, so they stay separate.
 
 The same test settles a split in your own code. Parts that are edited for different reasons, or a
 test of one part that needs elaborate fakes of the other, point to two classes. Parts that are always
@@ -116,8 +60,8 @@ The framework pairs each such contract with an OSS default, so it runs with no h
 
 | Contract | OSS default | Other implementation in the framework |
 |---|---|---|
-| `Mail\Contract\MailerInterface` | `Mail\NullMailer` (discards) | – |
-| `Observability\Contract\ErrorReporterInterface` | `Observability\NullErrorReporter` | `Observability\SentryErrorReporter` (needs `sentry/sentry`) |
+| Symfony `MailerInterface` | `MailerFactory` over `null://null` (discards) | A host transport extends `Mail\Transport\AbstractHostTransport` |
+| `Observability\Contract\ErrorReporterInterface` | The null reporter | `Observability\SentryErrorReporter` (needs `sentry/sentry`) |
 | `Filesystem\Contract\FilesystemInterface` | `Filesystem\LocalFilesystem` | `Filesystem\FlysystemFilesystem` (needs `league/flysystem`) |
 | `Kernel\Contract\MaintenanceGateInterface` | `Kernel\Bootstrap\NullMaintenanceGate` | – |
 | `Http\Contract\ExceptionRendererInterface` | `Http\DefaultExceptionRenderer` | – |
@@ -135,7 +79,7 @@ Inherit only for a real subtype relation, from a base class designed to be exten
 consumer of the base can take the subclass without surprise. The framework's abstract bases are those
 designed extension points: `Http\Controller\AbstractController` (host adapters extend it with page
 setup, auth and rendering), `Kernel\Module\AbstractModule`, `Persistence\Repository\AbstractRepository`
-and `Bus\Command\AbstractCommand`. `Exception\MiddagException` roots a typed is-a hierarchy (see
+and the module and facade bases. `Exception\MiddagException` roots a typed is-a hierarchy (see
 [Exception Hierarchy](../reference/exception-hierarchy)). `Database\MysqlSqlDialect` is deliberately
 not `final`, so a host on the MySQL family can override only its host-specific idioms and inherit the
 MySQL SQL as is.
@@ -159,10 +103,7 @@ An `@internal` class is not an extension point even when it implements a public 
 `Kernel\Bootstrap\BootRethrowFailurePolicy` is `@internal`, while `BootFailurePolicyInterface`, which
 it implements, is `@api`. Bind your own implementation of the contract instead of extending it.
 
-A seam can exist with no OSS implementation when the behaviour belongs to a tier above.
-`Bus\Contract\SignalDispatcherInterface` is the publish-side contract for signals, and the framework
-ships no implementation of it: a host adapter or a library downstream provides one. Do not add a hook,
-a contract or an interface on speculation; if nothing extends a point, it did not need to exist.
+A seam can exist with no OSS implementation when the behaviour belongs to a tier above or to the host. `Kernel\Contract\HostEventBridgeInterface` is the publish-side contract for named host events, and the framework ships no implementation of it: a host adapter provides one. Do not add a hook, a contract or an interface on speculation; if nothing extends a point, it did not need to exist.
 
 ## Patterns
 
@@ -181,9 +122,7 @@ constructor:
 - `Kernel\Contract\BootFailurePolicyInterface`: `BootRethrowFailurePolicy` (the default, loud in
   development) or `BootIsolateFailurePolicy` (log at `critical` and boot the remaining modules), given
   to `ContainerFactory`. See [Bootstrap Lifecycle](./bootstrap-lifecycle).
-- `Bus\Retry\RetryPolicyInterface`, implemented by `Bus\Retry\MultiplierRetryPolicy`: it has no
-  host dependency, so queue implementations that only agree on the attempt shape can share it. In the
-  framework, `Bus\Command\CommandWorker` and `Runtime\StandaloneRuntime` take it.
+- Retry is Symfony Messenger's `MultiplierRetryStrategy`, configured per transport, with a failure transport for what is spent. The framework adds no retry interface of its own; see [Command bus, handlers and scheduling](../reference/command-bus).
 - `Database\Contract\SqlDialectInterface`: `StandardSqlDialect` (ANSI, a near-passthrough) or
   `MysqlSqlDialect` (MySQL and MariaDB idioms).
 - `Http\Contract\ExceptionRendererInterface`, bound by an adapter to wrap the host layout.
@@ -230,8 +169,7 @@ explicit.
   hooks with priorities. See [Hooks — Public Surface and Naming](../reference/hooks-public-surface).
 - `Kernel\Contract\HostEventBridgeInterface`: synchronous broadcast of named host events to void
   listeners, implemented by the host adapters.
-- `Bus\Contract\SignalDispatcherInterface`: the object-as-signal publish contract, implemented
-  downstream.
+- Typed events use Symfony's event dispatcher; see [Events × Hooks × Host Bridge](../reference/events-hooks-host-bridge).
 
 ### Command
 
@@ -240,11 +178,12 @@ its execution, or when the same work runs both synchronously and asynchronously.
 that should simply be called, or for trivial operations.
 
 - `Bus\Contract\CommandInterface` makes a command round-trip through a primitives-only payload
-  (`toPayload()`, `fromPayload()`), so it can be persisted and replayed.
-- `Bus\Command\AbstractCommand` is the behaviour-free base for module commands and the anchor of the
-  `#[Schedule]` attribute; `#[AsCommandHandler]` marks its handler.
-- `Bus\Contract\MessageBusInterface` dispatches it, inline or to a transport, and
-  `Bus\Command\CommandWorker` drains the transports later.
+  (`toPayload()`, `fromPayload()`), so it can be persisted and replayed. A command is a plain class
+  that implements it; there is no base class.
+- `#[AsMessageHandler]` (Symfony's) marks its handler, and `#[AsMessage(transport: ...)]` routes it.
+- `Symfony\Component\Messenger\MessageBusInterface` dispatches it, inline or to a transport, and
+  Symfony's worker (`messenger:consume`, or `Bus\Worker\WorkerFactory`) drains the transports later.
+- `#[RecurringCommand]` schedules a command object, and `RecurringCommandCatalog` lets a host read the schedule.
 
 Details: [Command bus, handlers and scheduling](../reference/command-bus).
 

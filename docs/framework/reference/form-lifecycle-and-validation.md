@@ -5,21 +5,21 @@ title: 'framework — Form Lifecycle & Validation Reference'
 # Form Lifecycle & Validation Reference
 
 Reference for how a `Form` moves from construction to submission, how field-level
-validation is enforced, and how the `FormRequest` escalation path relates to it.
+validation is enforced, and how the `FormRequest` and DTO paths relate to it. Backs [FW-019](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-019-argument-resolution-and-input.md) as well.
 Backs [FW-003](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-003-schema-first-forms-form-request-escalation.md).
 
 ## Lifecycle
 
 | Stage | Trigger | What happens |
 |---|---|---|
-| Construct | `$container->get(SiteForm::class)` (autowired) | `AbstractForm::__construct()` injects `FormValidator`; the form starts unsubmitted. |
-| Hydrate | `FormResolver`, only on `POST`/`PUT`/`PATCH`/`DELETE` | `hydrate(array $input)` stores the submitted values on the form's internal `FormState`. On `GET` (and other safe methods) the form is left unhydrated — initial render state. |
-| Validate | Same resolver call, immediately after hydrate | `validate()` walks `schema()` against the submitted values via `FormValidator`; errors are attached to the form state. |
-| Submit | Controller reads `isSubmittedAndValid()` | `true` only when the form was hydrated (a mutating verb ran) **and** `errors() === []`. `validated()` returns the submitted values. |
+| Construct | The container builds the form (autowired, a new instance per resolution) | `AbstractForm` takes a `FormValidatorInterface`; the form starts unsubmitted. |
+| Hydrate | `FormValueResolver`, only on a request method that is not safe | `hydrate(array $input)` normalizes the payload against the schema, then stores it on the form's `FormState`. On `GET` and other safe methods the form is left unhydrated: the initial render state. |
+| Validate | The same resolver call, right after hydrate | `validate()` walks `schema()` against the submitted values through the validator; errors are attached to the form state. |
+| Submit | The controller reads `isSubmittedAndValid()` | `true` only when the form was hydrated and `errors() === []`. `validated()` returns the submitted values of the declared fields. |
 
-`FormResolver` (`Http/Resolver/FormResolver.php`, `@internal`) runs hydrate + validate
-automatically whenever a controller method type-hints a `FormInterface` subclass — the
-same resolver-chain mechanism the HTTP kernel uses for routing/auth.
+The normalization is `InputNormalizer`: strings are trimmed, `''` becomes `null`, values are typed against the field, a checkbox or switch absent from the input is `false`, and the value posted for a read-only field is discarded. `validated()` returns only the fields `schema()` declares (layout elements flattened, display-only fields left out), so forwarding it to a service never mass-assigns undeclared input. `state()` still holds the whole submission, to repopulate the form.
+
+`FormValueResolver` (`@api`) is an argument value resolver, not a framework-specific chain. It runs when a controller action type-hints a `FormInterface` subclass, takes the form from the locator of services tagged `middag.form` (a class implementing `FormInterface` is tagged when discovered), and never throws for invalid input: the form carries its errors and the controller decides what to do with them. A form that is not registered fails with a message that says to register it as a service.
 
 ## Declaring a schema
 
@@ -48,8 +48,7 @@ left to convention.
 
 ### Field factory
 
-`FieldFactory` is the only supported way to create a field (`@api`); concrete field
-classes are `@internal`.
+`FieldFactory` is the supported way to create a field (`@api`). The concrete field classes are `@api` too, so a method can declare a more specific return type.
 
 | Method | Field | Notes |
 |---|---|---|
@@ -73,8 +72,8 @@ classes are `@internal`.
 | `default(value)` | Seeds the rendered control and the client props. |
 | `required()` | Statically required — enforced server-side and exposed to the renderer. |
 | `readonly()` | Read-only, both internally and as a renderer prop. |
-| `visibleWhen` / `hiddenWhen` / `disabledWhen` | Conditional UI behaviour — **client-only**, not enforced by `FormValidator`. |
-| `requiredWhen` | Conditional requirement — the one condition kind `FormValidator` also enforces server-side. |
+| `visibleWhen` / `hiddenWhen` / `disabledWhen` | Conditional UI behaviour — **client-only**, not enforced by the server. Each reaches the client as a `middag-io/ui` `FormCondition`. |
+| `requiredWhen` | Conditional requirement — the one condition kind the server also evaluates. Operators: `matches` (an ECMAScript-and-PCRE common pattern, no delimiters or flags), `truthy`, `falsy`, `empty`, and the comparison operators. |
 | `rule(Constraint)` | Attaches a raw Symfony `Constraint` (e.g. `new Assert\Email()`) — enforced server-side, never sent to the client. |
 | `meta(key, value)` | Arbitrary metadata; the Inertia/React renderer does not forward it. |
 
@@ -83,30 +82,25 @@ callback — the same declaration renders correctly on every renderer target.
 
 ## Server-side validation
 
-`FormValidator` (`Form/FormValidator.php`, `@internal`) walks the schema and validates
-submitted values using the **Symfony Validator** (`symfony/validator`).
+The form validator walks the schema and validates submitted values with the **Symfony Validator**, the one `ValidatorInterface` of the container, which a host replaces by binding its own.
 
-| Field declaration | Symfony constraint applied |
+| Field declaration | Server-side rule |
 |---|---|
 | `required()` / `requiredWhen()` evaluates true | `Assert\NotBlank` |
-| `max(n)` | `Assert\LessThanOrEqual(n)` for numeric fields, `Assert\Length(max: n)` otherwise |
-| `min(n)` | `Assert\GreaterThanOrEqual(n)` for numeric fields, `Assert\Length(min: n)` otherwise |
-| `pattern(...)` | `Assert\Regex` (non-numeric fields only) |
-| `rule(Constraint)` | The given constraint, verbatim |
+| `max(n)` / `min(n)` | A bound on the numeric value for numeric fields, on the length otherwise |
+| number `min`, `max` and `step` | Enforced |
+| date `min`, `max` and `step` | Enforced on the server only; `middag-io/ui` carries no date hint |
+| file `maxSize` and `accept` | Enforced |
+| `pattern(...)` | Anchored by the server as `/(*UTF)^(?:…)$/D`, read as ECMAScript under the `v` flag, as a browser reads an HTML `pattern` |
+| `rule(Constraint)` | The given constraint, verbatim; never sent to the client |
 
-An optional field left empty (`null` or `''`) is skipped entirely — mirrors Symfony's own
-null/empty handling and keeps comparison constraints from firing on nothing. Since
-framework 1.24.0, violations come back per field as ui
-[`FieldMessage`](./ui/wire-contract#form-errors) objects (`{message, key, domain, params?}`):
-one when a single constraint fails, or a list when several fail on the same field.
-`message` is the violation message, already translated when a translator is configured;
-`key`, `domain` and `params` let a client render it in its own language. Messages are no
-longer flattened to strings.
+A pattern the server cannot reproduce is refused with an `InvalidArgumentException` when the field is defined (`TextField::pattern()`), and the message names the construct that failed. The refused constructs are PCRE-only syntax, legacy octal escapes, Unicode properties that PCRE defines differently, unbalanced groups and classes, and a back reference into a repeated group. An optional field left empty (`null` or `''`) is skipped, which keeps comparison constraints from firing on nothing.
+
+Violations come back per field as ui [`FieldMessage`](./ui/wire-contract#form-errors) objects (`{message, key, domain, params?}`): one when a single constraint fails, or a list when several fail. `message` is already resolved on the server; `key`, `domain` and `params` let a client render it in its own language. Param names have no delimiters (`limit`, `count`), and the posted value is never among them, so a posted password never reaches a flash message or a 422 body.
 
 ## `FormRequest` — standalone or companion validation
 
-`AbstractFormRequest` (`Http/Request/AbstractFormRequest.php`) is a second, independent
-validation path — not a subtype of `Form`. A subclass declares:
+`AbstractFormRequest` is a second, independent validation path, not a subtype of `Form`. It works like Laravel's `FormRequest`. A subclass declares its rules as Symfony constraints:
 
 ```php
 use Symfony\Component\Validator\Constraints as Assert;
@@ -124,60 +118,52 @@ final class SiteStoreRequest extends AbstractFormRequest
 }
 ```
 
-`FormRequestResolver` resolves and validates it automatically whenever a controller
-method type-hints a `FormRequestInterface` subclass. Input is validated as an
-`Assert\Collection`: every declared field must be present unless wrapped in
-`Assert\Optional`; undeclared input keys are ignored. Failure throws
-`MiddagValidationException` (HTTP 422) carrying a `field => message(s)` map; success
-exposes only the declared fields via `validated()`.
+`FormRequestValueResolver` builds, hydrates and validates it when an action type-hints a `FormRequestInterface` subclass, before the action runs and after the access gate.
+
+- **Input.** Query and body are merged and the body wins. Values are trimmed and then `''` becomes `null`, in nested arrays too; `password`, `current_password`, `password_confirmation` and the paths of `$trimExcept` are not trimmed. Uploaded files are not input. A malformed JSON body is a `JsonException`, answered as a 400.
+- **`validated()`** returns only declared fields, and of a nested `Assert\Collection` only its keys. Under a `When` or an `AtLeastOneOf` only the branch that ran contributes keys.
+- **Failure** throws `MiddagValidationException`: a 422 for a JSON client, or the flashed errors and a 303 back for an Inertia visit.
+- **Differences from Laravel:** rules are Symfony constraints, access is `#[Auth]` on the action (there is no `authorize()`), a failure is a 422 or the Inertia error bag with no redirect-back properties, and files stay outside the input.
 
 ### When to use which
 
 | Scenario | Mechanism |
 |---|---|
 | Field-level rules, simple conditional requirements | `schema()` on the `Form` alone. |
-| Cross-field or DB-backed validation on top of a form | Both — the controller method type-hints the `Form` **and** a `FormRequest` as two separate parameters; each resolver runs independently. |
-| A pure REST endpoint with no UI | `FormRequest` alone, no `Form`. |
-| Validation shared between a form and a REST endpoint over the same payload | The same `FormRequest` class, type-hinted by both controller methods. |
+| Cross-field or database-backed validation on top of a form | Both: the action type-hints the `Form` and a `FormRequest` as two parameters; each resolver runs independently. |
+| A pure REST endpoint with no UI | `FormRequest` alone, or a DTO. |
+| Validation shared between a form and a REST endpoint over the same payload | The same `FormRequest` class, type-hinted by both actions. |
 
-Pairing a `Form` with a `FormRequest` today is a controller-signature convention (type-hint
-both), not a binding the framework reads off a class constant — `AbstractForm` and
-`FormResolver` carry no such property. When both declare a rule for the same field, the
-`FormRequest` rule is the one that applies — never duplicate a rule across the two.
+Pairing a `Form` with a `FormRequest` is a controller-signature convention, not a binding the framework reads. When both declare a rule for the same field, never duplicate it across the two.
 
-## `#[ValidatedDto]` — a typed DTO as the single declaration
+## A DTO with Symfony's `#[Map*]` attributes
 
-The third input path marks a controller parameter with [`#[ValidatedDto]`](https://github.com/middag-io/middag-php-framework/blob/main/src/Http/Attribute/ValidatedDto.php) (`@api`). The parameter's type is a plain class with no framework base class whose properties carry Symfony `#[Assert\*]` constraints:
+The third input path is a plain class whose properties carry Symfony `#[Assert\*]` constraints, mapped by Symfony's own attributes on the action argument:
 
 ```php
-public function store(#[ValidatedDto] TicketRequest $ticket): Response
+public function store(#[MapRequestPayload] TicketRequest $ticket): Response
 {
-    // $ticket is hydrated and validated here.
+    // $ticket is hydrated and validated before the action runs.
 }
 ```
 
-`ValidatedDtoResolver` (`@internal`) reads the request input (query, body and JSON), hydrates the object (snake_case input keys map to camelCase properties, scalars are coerced) and validates it before the action runs. Optional inputs should be nullable properties with a default.
-
-The same properties can also carry [`#[Field]`](https://github.com/middag-io/middag-php-framework/blob/main/src/Form/Attribute/Field.php) (`@api`), which `FieldSchemaReader` reflects into the same field list `schema()` returns. One DTO can then be the single declaration for form shape and validation. `#[Field]` covers declarative scalar fields; options, conditions and entity pickers still use the fluent `schema()` path.
+`#[MapRequestPayload]`, `#[MapQueryString]` and `#[MapUploadedFile]` read the body, the query string and an uploaded file, and the body and the query string stay apart. A `?string` from a form keeps `''`; `?int`, `?float` and `?DateTimeImmutable` from `''` are `null`. An out-of-format or impossible calendar date is a field error. A failed validation is the framework's 422, not Symfony's. The same properties can also carry [`#[Field]`](https://github.com/middag-io/middag-php-framework/blob/main/src/Form/Attribute/Field.php) (`@api`), which `FieldSchemaReader` reflects into the field list `schema()` returns, so one class can declare both form shape and validation.
 
 ## One error shape
 
-`FormRequest` and `#[ValidatedDto]` both throw `MiddagValidationException` (HTTP 422) carrying a `field => message(s)` map. The kernel answers it in one of two ways:
+A form, a `FormRequest` and a `#[Map*]` DTO all end in the same answer, whichever path failed:
 
 | Request | Response |
 | --- | --- |
-| JSON/XHR API, or no `FlashBag` bound | `422` with `{success: false, error: 'validation_failed', message, errors}` |
-| Browser or Inertia visit with a `FlashBag` bound | Errors flashed to the session and a `303` back to the referrer; `ShareFlashMiddleware` re-shares them as the Inertia `errors` prop |
+| JSON or XHR client | `422` with `{success: false, error: 'validation_failed', message, errors}` |
+| Inertia visit | The errors are flashed to the session and the answer is a `303` back; `FlashShareListener` re-shares them as the Inertia `errors` prop |
 
-Since framework 1.24.0, each field error in both responses is a ui `FieldError`: a `FieldMessage` (`{message, key, domain, params?}`, `params` omitted when empty) or a list of them. An empty error map is flashed and shared as `{}`.
+The 422 body is the `middag-io/ui` shape, not RFC 9457 and not Symfony's `violations` list. (A client that asks for `application/problem+json`, never an Inertia visit, gets RFC 9457 with `violations` instead.) Each field is keyed by the snake_case name the client sent, and a nested or indexed path is written in dot notation: a violation on `[tags][1]` or `items[0].streetName` is keyed `tags.1` or `items.0.street_name`. Each field error is a `FieldMessage` or a list of them.
 
-When the request carries an `X-Inertia-Error-Bag` header, the field map is nested under that bag name. In the 422 body, `errors` becomes `{bag: {field: ...}}`. For the flash path, `FlashBag::setErrors(FormErrors $errors, ?string $bag = null)` is the single writer and `FlashBag::pullErrors()` the single reader: it returns a ui `FormErrorBags` when a bag was named and a `FormErrors` otherwise, which `ShareFlashMiddleware` shares as the `errors` prop (see [Error bags](./ui/wire-contract#error-bags)).
+The flash is not Symfony's flash bag. `FlashedErrors` has one writer and one reader: `flash(FormErrors $errors, ?string $bag = null)` and `pull(): FormErrors|FormErrorBags`. The errors are kept, serialized, in one session attribute that the read deletes. When the request carries an `X-Inertia-Error-Bag` header, the field map is nested under that bag name: in the 422 body `errors` becomes `{bag: {field: ...}}`, and on the flash path `pull()` returns a `FormErrorBags` (see [Error bags](./ui/wire-contract#error-bags)). Nothing queued reads back as an empty `FormErrors`.
 
 ## i18n
 
 Labels, help text, option lists and validation error messages never carry a raw string.
-`label()` / `help()` resolve to a `Translatable` (translation key + host domain);
-`FormValidator` optionally routes Symfony violation messages through the host's
-`TranslatorInterface` (translation domain `validators`) via `SymfonyTranslatorAdapter` —
-without a configured translator, Symfony's default English messages pass through
-unchanged.
+`label()` / `help()` resolve to a translatable message (translation key and host domain);
+Violation messages go through the host's Symfony `TranslatorInterface` (domain `validators`). `ViolationKeyMap` maps a constraint code to a short dotted key, because a Moodle string id accepts only identifier characters; a host replaces the map to change the keys. Without a configured translator, Symfony's default English messages pass through unchanged.
