@@ -176,7 +176,7 @@ final readonly class SendDigest implements CommandInterface
 ```
 
 - **A fixed frequency of 60 seconds or more** (`every: 3600`) runs on WP-Cron. Each tick dispatches the command; because `SendDigest` is routed to `async`, the tick only enqueues it, and the queue runs it with Symfony's retries and the failure table behind it.
-- **A cron expression** (`cron: '0 6 * * *'`, five fields or one of the six macros, in UTC) or **a calendar frequency** runs on Action Scheduler and needs it on the site. Require the package and load it from the main plugin file before `plugins_loaded`:
+- **A cron expression** (`cron: '0 6 * * *'`, five fields or one of the six macros, in UTC) or **a calendar frequency** runs on Action Scheduler and needs it on the site. Either install and activate the Action Scheduler plugin (or WooCommerce, which ships it) on the site, or require the package and load it from the main plugin file before `plugins_loaded`:
 
   ```bash
   composer require woocommerce/action-scheduler

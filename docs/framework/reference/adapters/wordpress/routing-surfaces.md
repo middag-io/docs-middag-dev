@@ -49,7 +49,7 @@ Every surface asks the framework's access gate. The gate reads the action's `#[A
 
 - **Login by default.** A route without `#[Auth]` requires login. Only `#[Auth(login: false)]` opens a route, and it counts only in the concrete controller's own body (on the action, or on the class when nothing else protects the action).
 - **Declarations join.** The `#[Auth]` of the class, its ancestors, its traits and the method are joined, never overridden: login is required if any requires it, and the capabilities are the union.
-- **A capability is a domain key.** `#[Auth(capabilities: ['notes.manage'])]` names a key of the plugin's capability map, which maps it to the plugin's own WordPress capability, checked with `current_user_can()`. An unmapped key is denied.
+- **A capability is a domain key.** `#[Auth(capabilities: ['notes.manage'])]` names a key of the plugin's capability map, which maps it to the plugin's own WordPress capability, checked with `current_user_can()`. An unmapped key is denied, with a `warning` in the plugin's log that names the key.
 - **A route that requires login names a capability.** A REST or front route that requires login and declares no capability fails the container build, so no route is open to every logged-in user by accident.
 - **Object id.** The object id of a meta capability is the requirement's `instanceid` option, else the `instanceid` of its capability definition's options, else the declaring `#[Auth]`'s `instanceId`; `0` is a global check. A key that is not listed as object-scoped in the capability map is checked globally only: a declaration that gives it an object id, or a context other than `system`, is denied.
 - **CSRF** is the nonce: `wp_rest` on REST, the route's token id on pages. `#[Csrf(disabled: true)]` turns it off for an action that takes no cookie credential, such as a public webhook.
@@ -111,7 +111,7 @@ It never throws: a failure while deciding is logged and answers `forbidden`. Wor
 - A page owns its route base and the paths below it; the longest route base decides. A path outside the requested page's route base answers `404` before the gate.
 - The gate decides once on the page's capability key joined with the action's `#[Auth]` and `#[Csrf]`.
 - A safe request on a path of the page that matches no route renders the plugin's `AdminPageFallbackInterface`, bound in `services()`; without one, or for a `POST`, the entry answers `404` (or `405` when the path takes other methods).
-- A `200` HTML page for a plain `GET` sends its headers on `admin_init` and its body inside the admin shell. A redirect, a download, JSON, an error or an Inertia response is emitted on `admin_init` and ends the request.
+- A `200` HTML page for a plain `GET` sends its headers on `admin_init` and its body inside the admin shell. A redirect, a download, JSON, an error or an Inertia response is emitted on `admin_init` and ends the request. The `url` of an Inertia page is the URL the browser is on, `admin.php?page=...&route=...` with its query, so the client requests the same page again; routing still matches on the route path.
 
 ## Front
 
