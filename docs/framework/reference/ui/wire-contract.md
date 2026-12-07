@@ -80,6 +80,8 @@ The value of a field travels in the `form_panel` `values` map, under the field `
 | `autocomplete` | One string, the value of one of `props.options`. No free text and no remote search (that is `entity_picker`); a value outside the options is kept and shown as is. | `''` |
 | `duration` | Whole seconds, an integer `>= 0`. `props.units` (a non-empty list) and `props.defaultUnit` are unit sizes in seconds, each an integer `>= 1`, for example `[60, 3600, 86400]` and `60`. | `null` |
 
+The `props` of a `date` or `datetime` field may carry `min`, `max` and `step` in the format of the native input. For `date`, `min` and `max` are ISO dates (`YYYY-MM-DD`) and `step` is a whole number of days; for `datetime`, they are ISO local date-times without a zone (`YYYY-MM-DDTHH:MM` or `YYYY-MM-DDTHH:MM:SS`) and `step` is in seconds. `FormFieldNode` throws `InvalidArgumentException` on a hint out of that format, the year 0000, a non-finite or non-positive step, a fractional step on `date` and a `min` after `max`. The schema is looser than that check: it accepts either bound form and any positive step on both components. Like `FieldConstraints`, they are hints for the client: the server validates the submission. See [Form field rules](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#form-field-rules).
+
 ### Submission and validation
 
 - An optional field left empty is sent as `null` or omitted, never as `''` in JSON. An implementation of [`FormInterface`](https://github.com/middag-io/middag-php-ui/blob/main/src/Form/Contract/FormInterface.php) reads a missing key and `null` the same way.
@@ -328,7 +330,7 @@ On the client, `@middag-io/ui-contracts` keeps the control enums strict and lets
 
 ## What the Community client renders
 
-The open-source React client (`@middag-io/react`, as of `0.57.0`) reads most of the wire. A test in its repository fails when a key of the published schemas is neither read nor listed as ignored. These are the keys it does not render today, with the reason:
+The open-source React client (`@middag-io/react`, as of `0.58.0`) reads most of the wire. A test in its repository fails when a key of the published schemas is neither read nor listed as ignored. These are the keys it does not render today, with the reason:
 
 | Key | Reason |
 | --- | --- |
@@ -349,4 +351,4 @@ The open-source React client (`@middag-io/react`, as of `0.57.0`) reads most of 
 
 The contract does not guarantee that a particular host or client renders every block type, layout or shell; that is the client registry's job. Rendering, HTTP transport and host wiring live in `middag-io/framework`, the host adapters and the client. See [Page composition contract](./composition-levels-and-capabilities) for the builder levels and [ui architecture](../../explanation/ui/architecture) for the package boundaries.
 
-Verified against `middag-php-ui@ca58b93` (tag `v2.0.0-rc.7`) and `@middag-io/react` `0.57.0` on 2026-12-04.
+Verified against `middag-php-ui@2a45e1c` (tag `v2.0.0-rc.8`) and `@middag-io/react` `0.58.0` on 2026-12-07.

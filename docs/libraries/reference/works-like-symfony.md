@@ -8,7 +8,19 @@ Where each library follows Symfony conventions, so a Symfony developer can predi
 
 ## ui
 
-`middag-io/ui`: pending — filled by the ui docs batch.
+`middag-io/ui` uses no Symfony component: its only runtime requirement is PHP, and a test fails on any other `require` entry and on a Symfony class named in `src/`. Where a shape follows a Symfony one, the library copies the shape, not the code: `FlashMessages` takes the array a session flash bag returns. The normative text is [Relation to Symfony](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#relation-to-symfony).
+
+**Deliberate exceptions**
+
+These are the places where a Symfony reader would assume something that does not hold.
+
+| Where | What differs from Symfony | Why |
+| ----- | ------------------------- | --- |
+| `Form\FieldConstraints` | HTML5-style hints for the client (`required`, `min`, `max`, `minLength`, `maxLength`, `pattern`, `step`), not Validator constraints, and they do not map to `Assert\*` classes. The date hints of `date` and `datetime` fields are hints too. | `ui` validates nothing; the server validates the submission. [UI-001](https://github.com/middag-io/middag-php-ui/blob/main/docs/decisions/UI-001-zero-dependency-contracts-package.md) |
+| `params` of `Shared\ValueObject\Translatable` and `Form\FieldMessage` | Keyed by the bare placeholder name (`count`), not `%count%` and not `{{ count }}`; `domain` is required, so a translation intent is `{key, domain, params?}`. | `ui` resolves no translation; the host translator does, on its own placeholder syntax. |
+| `Form\FieldMessage` | It has the shape of a `ConstraintViolation` (a message, a translation key and placeholder values) without implementing `ConstraintViolationInterface`; it serializes to `{message, key, domain, params?}`. | A plain value object keeps the package free of the Validator. |
+
+Every type carries `@api` or `@internal`; an untagged type is outside the promise. The renderers that put these contracts on the wire are Symfony code in `middag-io/framework`; see its section below.
 
 ## framework
 
