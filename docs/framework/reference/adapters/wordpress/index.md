@@ -7,40 +7,41 @@ title: 'Reference — WordPress Adapter'
 Reference for `middag-io/wordpress` (`middag-php-wordpress`), the OSS adapter that plugs a WordPress host into `middag-io/framework`. Backs [WP-003](https://github.com/middag-io/middag-php-wordpress/blob/main/docs/decisions/WP-003-wordpress-is-an-adapter-of-framework-ports.md) (WordPress is an adapter of the framework's ports), which applies [FW-015](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-015-hosts-are-adapters-of-framework-ports.md) to WordPress.
 
 ::: info Status
-These pages state the `2.x` line of the library family. Support starts at `2.0.0`; earlier releases are pre-stable and unsupported. The generated reference of the `@api` surface is still in progress ([Public surface](#public-surface)); everything else is complete.
+These pages state the `2.x` line of the library family. Support starts at `2.0.0`.
 :::
 
 ## Who it is for
 
-Developers of a WordPress plugin built on `middag-io/framework`, and developers who maintain the adapter itself. The adapter is a library: the consumer's plugin is the composition root ([What the adapter is](#what-the-adapter-is)).
+Developers of a WordPress plugin built on `middag-io/framework`, and developers who maintain the adapter itself. The adapter is a library: each plugin declares its own kernel class on the adapter's base kernel ([What the adapter is](#what-the-adapter-is)).
 
 ## Requirements and install
 
-| Item                | Value                                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Package             | `middag-io/wordpress` ([middag-php-wordpress](https://github.com/middag-io/middag-php-wordpress)), Apache-2.0 |
-| PHP                 | `^8.3`: 8.3, 8.4, 8.5 and 8.6, within the PHP versions the WordPress version supports; with the `json` extension   |
-| Symfony             | `^7.4 \|\| ^8.1` for every Symfony component it requires (contracts and polyfills keep their own ranges)       |
-| Sibling libraries   | `middag-io/framework`, `^2.N` on `2.x`; `middag-io/ui` comes with the framework |
-| WordPress           | 7.0 and 7.1: the latest major and the previous one. The previous major leaves 6 months after the new major ships; a courtesy backport from WordPress does not extend that. The CI runs the integration suite on each |
-| Database            | MySQL 8.0 and 8.4, MariaDB 10.11 and 11.4 (the LTS series of each); the CI runs the integration suite on each |
+| Item              | Value                                                                                                                                                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Package           | `middag-io/wordpress` ([middag-php-wordpress](https://github.com/middag-io/middag-php-wordpress)), Apache-2.0                                                                                                         |
+| PHP               | `^8.3`: 8.3, 8.4, 8.5 and 8.6, within the PHP versions the WordPress version supports; with the `json` extension                                                                                                      |
+| Symfony           | `^7.4 \|\| ^8.1` for every Symfony component it requires. PHP 8.3 resolves Symfony 7.4; PHP 8.4 to 8.6 can resolve 8.x                                                                                                |
+| Sibling libraries | `middag-io/framework` `^2.0`; `middag-io/ui` comes with the framework                                                                                                                                                 |
+| WordPress         | 7.0 and 7.1: the latest major and the previous one. The previous major leaves 6 months after the new major ships; a courtesy backport from WordPress does not extend that. The CI runs the integration suite on each |
+| Database          | MySQL 8.0 and 8.4, MariaDB 10.11 and 11.4 (the LTS series of each); the CI runs the integration suite on each                                                                                                         |
+| Optional          | `woocommerce/action-scheduler`, for recurring commands on a cron expression or a calendar frequency ([Queue and recurring commands](#queue-and-recurring-commands))                                                    |
 
 ```bash
 composer require middag-io/wordpress
 ```
 
-The platform rules behind these values are in [Platform](/libraries/reference/platform) and [Versioning and compatibility](/libraries/reference/versioning-and-compatibility#compatibility-matrix), which also states when a WordPress major leaves the range. Wiring the adapter into a plugin is in [Configuration & Identity](./configuration).
+The platform rules behind these values are in [Platform](/libraries/reference/platform) and [Versioning and compatibility](/libraries/reference/versioning-and-compatibility#compatibility-matrix), which also states when a WordPress major leaves the range. Declaring a plugin on the adapter is in [Configuration & Identity](./configuration).
 
-**One copy of the library per PHP process.** Every plugin on a site loads the same `middag-io/wordpress` classes, and PHP keeps the copy of the first autoloader that resolves them. The version that loads first serves every plugin on the site, so each plugin must accept the loaded version. The [boot diagnostics](#boot-diagnostics) report shows the file each package's entry class was loaded from.
+**One copy of the library per PHP process.** Every plugin on a site loads the same `middag-io/wordpress` classes, and PHP keeps the copy of the first autoloader that resolves them. The version that loads first serves every plugin on the site, so each plugin must accept the loaded version: keep every `middag-io` library at the version, and every Symfony package at the minor, of the other plugins on the site. At boot the kernel compares the plugin's own `vendor/` with what the process loaded and shows administrators a notice for a different `middag-io` version or a different Symfony minor. The [boot diagnostics](#boot-diagnostics) report shows the file each package's entry class was loaded from.
 
 ## Public surface
 
-- Support covers the types tagged `@api` only. Anything untagged, or tagged `@internal`, may change in any release. A type in `src/` with neither tag counts as `@internal`.
-- [`API-STABILITY.md`](https://github.com/middag-io/middag-php-wordpress/blob/main/API-STABILITY.md) in the repository lists the public surface and points to [Versioning and compatibility](/libraries/reference/versioning-and-compatibility#supported-surface) for the support rules.
-- The `@api` surface is what a consumer plugin codes against: the REST controller base and the `Http\Contract` interfaces, the `Domain\Post` and `Domain\User` repositories and meta helpers, the DTOs `Domain\Taxonomy\TaxonomyDto`, `Domain\Taxonomy\TermDto`, `Domain\Media\MediaAttachmentDto` and `Domain\Comment\CommentDto`, the `Domain\WooCommerce\WooCommerceAvailability` probe and the `Security\Enum\WooCommerceCapability` enum, the adapter exceptions, the `Persistence\PostQueryBuilder`, the `Settings` and `Definition` builders, the `@api` [Support layer](#support-layer) classes, the mail helpers, the cron registrar, the hook registrar with `Hook\Contract\HookInterface`, the plugin-lifecycle registrar, and the [boot diagnostics](#boot-diagnostics).
-- The composition-root concretes are `@api` too, because the consumer names them when it wires its container: `Database\WpdbConnectionAdapter`, `Database\WpdbSqlDialect`, `Config\WpConfigResolver`, `Bus\WpUserContext` and `Persistence\Query\WpdbConditionCompiler`, with the host-context, event-bridge and component-name seams. Type-hint the framework contract in your own code; name the concrete only to wire it. The concretes a consumer never names (`Translation\WpTranslator`, `Runtime\WpMaintenanceGate`, `Runtime\WpBootstrap`) are `@internal`.
+- Support covers the types tagged `@api` only. Anything tagged `@internal` may change in any release, and a type with neither tag counts as `@internal`. There is no third tier.
+- [`API-STABILITY.md`](https://github.com/middag-io/middag-php-wordpress/blob/main/API-STABILITY.md) in the repository lists every `@api` type by namespace and points to [Versioning and compatibility](/libraries/reference/versioning-and-compatibility#supported-surface) for the support rules.
+- The `@api` surface is what a plugin codes against: the base kernel `Runtime\WpKernel`, `Runtime\WpPluginOptions` and `Runtime\Contract\PluginUninstallInterface`; the REST, admin and front routing (`Http\Contract\RestControllerInterface`, `Http\Routing\*`, `Admin\*`, `Http\WpRestKernel`) and the two controller bases; the security pieces (`Security\WpCapabilityMap`, `CapabilityRegistrar`, `WpCallbackGate`, `WpNonceVerifier` and the capability enums); the messenger transports and the operator commands (`Bus\*`); the schema chain (`Database\Schema\*`, `Database\WpTableNames`) and the connection adapter; the `Domain` repositories and DTOs and `Persistence\PostQueryBuilder`; the `Settings` and `Definition` builders; the mail transport and template builder; the [boot diagnostics](#boot-diagnostics); the adapter exceptions; and the `@api` classes of the [support layer](#support-layer).
+- `Runtime\WpKernel`, `Http\Controller\AbstractWpController` and `Http\Controller\AbstractWpRestController` are the extension points: their overridable signatures change only in a MAJOR. The other `@api` classes are `final`: call and instantiate them, do not extend them.
+- Parameter names of `@api` methods are part of the contract, because callers may pass named arguments.
 - To depend on an `@internal` type, open an issue to have it promoted to `@api`; promotion is an additive change for a MINOR.
-- In progress: the generated reference of the `@api` surface is not published yet ([Documentation publication](/libraries/reference/publication#generated-api-reference)).
 
 ## Changelog, decisions and help
 
@@ -51,126 +52,115 @@ The platform rules behind these values are in [Platform](/libraries/reference/pl
 
 ## Pages
 
-- [Routing Surfaces](./routing-surfaces) — the REST, admin and public rewrite surfaces, and how each one dispatches.
-- [Controller Bases](./controller-bases) — the page-controller base, the REST base, and why they do not share a parent.
-- [Configuration & Identity](./configuration) — the consumer kernel, injected component identity, config prefixes and neutral defaults.
+- [Configuration & Identity](./configuration): the plugin kernel, its options, the boot and the lifecycle, component identity, config prefixes and neutral defaults.
+- [Routing Surfaces](./routing-surfaces): the REST, admin and front surfaces, the access gate, and callbacks outside the kernel.
+- [Controller Bases](./controller-bases): the page-controller base, the REST base, and why they do not share a parent.
 
 Guides that put this reference to work:
 
-- [Getting started with the WordPress adapter](../../../tutorials/wordpress/getting-started) — a first plugin: kernel, container, config resolver and a REST controller.
-- How-to: [REST controllers and routes](../../../how-to/wordpress/rest-controllers), [Persistence](../../../how-to/wordpress/persistence), [Repositories](../../../how-to/wordpress/repositories), [Hooks](../../../how-to/wordpress/hooks), [Cron](../../../how-to/wordpress/cron), [Mail](../../../how-to/wordpress/mail), [Definitions and options](../../../how-to/wordpress/settings) and [Boot diagnostics](../../../how-to/wordpress/diagnostics).
+- [Getting started with the WordPress adapter](../../../tutorials/wordpress/getting-started): a first plugin with its kernel, the config resolver and a REST controller.
+- How-to: [REST controllers and routes](../../../how-to/wordpress/rest-controllers), [Persistence](../../../how-to/wordpress/persistence), [Repositories](../../../how-to/wordpress/repositories), [Hooks](../../../how-to/wordpress/hooks), [Queue work and run recurring commands](../../../how-to/wordpress/cron), [Mail](../../../how-to/wordpress/mail), [Definitions and settings](../../../how-to/wordpress/settings) and [Boot diagnostics](../../../how-to/wordpress/diagnostics).
+- The [WordPress plugin boilerplate](https://github.com/middag-io/wp-plugin-middag-boilerplate) is a complete plugin on the adapter; start from it with `git clone`.
 
 ## What the adapter is
 
-- A library, not a plugin. It ships no composition root: a WordPress plugin (the consumer) builds the container, binds the ports and boots the kernel.
-- It implements framework ports with native WordPress APIs. The full port table, with the OSS default and the Moodle and WordPress implementation of each port, is in [Bridge Contracts](../../bridge-contracts).
-- `Runtime/WpBootstrap` (`@internal`) is the generic baseline `BootstrapInterface`. It binds `ConfigResolverInterface`, `UserContextResolverInterface`, `TranslatorInterface`, `MaintenanceGateInterface`, `ConnectionAdapterInterface`, `SqlDialectInterface` and `HookfileLoaderInterface`, plus the synthetic `wordpress.wpdb` service. A real consumer overrides what it needs, starting with its own config prefixes (see [Configuration & Identity](./configuration)).
-- It never imports proprietary MIDDAG code. The source scan `tests/AdapterPluginIsolationTest.php` fails the build on a non-OSS MIDDAG namespace, a consumer-plugin namespace or a product table name in `src/`.
+- A library, not a plugin. It ships no plugin: each WordPress plugin declares `final class Kernel extends WpKernel` and supplies its values; the base kernel builds and caches the container, binds the ports, finds the plugin's services and runs the lifecycle ([Configuration & Identity](./configuration)).
+- It implements framework ports with native WordPress APIs. `Runtime\WpBootstrap` binds the WordPress implementation of each port in the plugin's container from the plugin's options. The full port table, with the OSS default and the Moodle and WordPress implementation of each port, is in [Bridge Contracts](../../bridge-contracts).
+- Access is the framework's: every REST route, admin page and front route is decided by the framework's access gate from the action's `#[Auth]` and `#[Csrf]`, over the WordPress user and the plugin's capability map ([Routing Surfaces](./routing-surfaces)).
+- It never imports proprietary MIDDAG code. A guard test fails the build on a MIDDAG namespace other than the OSS framework and UI libraries.
 
 ## Bridges are native first
 
-Where WordPress already has the mechanism a port describes, the adapter maps the port onto it instead of running the framework's in-memory version:
+Where WordPress already has the mechanism a port describes, the adapter maps the port onto it:
 
-| Port | WordPress mechanism | Note |
-|---|---|---|
-| `HostEventBridgeInterface` | `do_action` / `add_action` | `WpHostEventBridge` turns `dispatch('quote.created', [$quote])` into `do_action('{prefix}quote.created', $quote)`. The prefix is a constructor argument with a [neutral default](./configuration#neutral-defaults). The Moodle adapter delegates to the framework `HookManager` instead. |
-| `HookfileLoaderInterface` | `WP_CONTENT_DIR`, active theme, a filter | `WpHookfileLoader` loads the hookfile from `WP_CONTENT_DIR`, then from the active theme, then from the paths returned by its filter. The file name and the filter name follow the [neutral defaults](./configuration#neutral-defaults). Later sources override earlier ones. |
-| `ConnectionAdapterInterface` | global `$wpdb` | See [Database](#database-wpdb). |
-| `MailerInterface` | `wp_mail` | `WpMailer`; `Mail/EmailSender` looks for templates under the component's `basePath()` (`templates/emails/`), then under the active theme. |
-| `FilesystemInterface` | uploads directory | `WpUploadsFilesystem`, delegating to the framework `LocalFilesystem` rooted at `wp_upload_dir()['basedir']`. |
-| `TranslatorInterface` | `__()` / `_n()` | `WpTranslator`; the `$component` argument is the text domain, with a constructor default domain when it is empty (see [Configuration & Identity](./configuration#neutral-defaults)). |
+| Port | Adapter class | WordPress mechanism |
+| --- | --- | --- |
+| `ConnectionAdapterInterface`, `SqlDialectInterface` | `WpdbConnectionAdapter`, `WpdbSqlDialect` | global `$wpdb` ([Database](#database-wpdb)) |
+| `HostEventBridgeInterface` | `WpHostEventBridge` | `do_action()` / `add_action()` under the hook prefix `{component}/` |
+| `HookfileLoaderInterface` | `WpHookfileLoader` | a hookfile in `WP_CONTENT_DIR`, then in the active theme, then the paths of a filter ([neutral defaults](./configuration#neutral-defaults)) |
+| Symfony Mailer `TransportInterface` | `WpMailTransport` | one `wp_mail()` call per message; the framework binds Symfony's `Mailer` over it ([Mail](../../../how-to/wordpress/mail)) |
+| Symfony `HttpClientInterface` | the framework's guarded client with a WordPress destination guard | WordPress's URL validation, `http_request_host_is_external`, `WP_HTTP_BLOCK_EXTERNAL` and the `WP_PROXY_*` constants |
+| `cache.app` (PSR-6) | `WpObjectCacheAdapter` | the object cache, or transients without a persistent one |
+| `FilesystemInterface` | `WpPrivateFilesystem` | a protected directory under uploads, with deny files |
+| `TranslatorInterface` | `WpTranslator` | `__()` / `_n()` in the plugin's text domain |
+| `UserContextResolverInterface` | `WpUserContext` | the current WordPress user, or none in WP-Cron, WP-CLI and Action Scheduler runs |
+| `VersionTrackerInterface` | `VersionTracker` | a `wp_options` row |
+
+The HTTP client refuses a private destination. Allow an internal host on purpose through `http_request_host_is_external`, and set a proxy with `WP_PROXY_*`. Link-local addresses and the known cloud metadata addresses stay refused for every host, and the `proxy`, `no_proxy` and `bindto` options are refused in a request.
 
 ## Support layer
 
-`src/Support/` holds 25 `*Support` classes: thin static seams over WordPress functions. Each one isolates a group of host functions so the rest of the adapter never calls them directly, and each degrades to a no-op (or an empty/false result) when WordPress is not loaded, which keeps the adapter unit-testable. Stateless static methods are allowed; static properties are not (see [Configuration & Identity](./configuration#no-mutable-static-state)).
+`src/Support/` holds thin static seams over WordPress functions. Each isolates a group of host functions so the rest of the adapter never calls them directly, and each degrades to a no-op, or an empty or false result, when WordPress is not loaded. They hold no state.
 
-| Class | Wraps | Surface |
-|---|---|---|
-| `AdminSupport` | wp-admin menu and notice APIs | `@api` |
-| `AssetSupport` | `wp_enqueue_script` / `wp_enqueue_style` | `@internal` |
-| `CacheSupport` | Object Cache (`wp_cache_*`) | `@api` |
-| `CacheSupportPsr16` | PSR-16 over the Object Cache, one cache area per `wp_cache` group (group prefix: a constructor argument with a [neutral default](./configuration#neutral-defaults)) | `@api` |
-| `CapabilitySupport` | roles and capabilities write side (`add_role`, `WP_Role::add_cap`, ...) | `@internal` |
-| `CronSupport` | `wp_next_scheduled` / `wp_schedule_event` / `wp_unschedule_event` | `@internal` |
-| `EscapeSupport` | `esc_html` / `esc_attr` / `esc_url` | `@internal` |
-| `GlobalsSupport` | typed access to `$GLOBALS['wpdb']` | `@internal` |
-| `HookSupport` | `add_action` / `add_filter` / `do_action` / `apply_filters` | `@internal` |
-| `LifecycleSupport` | `register_activation_hook` / `register_deactivation_hook` | `@internal` |
-| `LogSupport` | resolves the PSR-3 logger from a container: explicit `LoggerInterface`, then the framework `LoggerFactory`, then `error_log()` | `@internal` |
-| `MailSupport` | `wp_mail` and the `wp_mail_from*` filters | `@internal` |
-| `MetaSupport` | Metadata API for every meta type | `@api` |
-| `OptionSupport` | `get_option` | `@api` |
-| `PathSupport` | `get_stylesheet_directory` | `@internal` |
-| `PostTypeSupport` | `register_post_type` / `register_taxonomy` | `@api` |
-| `PrivacySupport` | personal-data exporter and eraser filters | `@internal` |
-| `RewriteSupport` | `add_rewrite_rule` / `flush_rewrite_rules` / `get_query_var` | `@internal` |
-| `SanitizeSupport` | `sanitize_text_field`, `sanitize_key`, `sanitize_email`, `sanitize_textarea_field`, `wp_kses_post` | `@internal` |
-| `SecuritySupport` | nonce functions | `@internal` |
-| `SettingsSupport` | Settings API | `@internal` |
-| `ShortcodeSupport` | Shortcode API; the output of a registered shortcode is filtered with `wp_kses_post()` unless the handler carries the framework `#[TrustedOutput]` attribute | `@api` |
-| `TransientSupport` | Transients API | `@api` |
-| `UploadSupport` | `wp_upload_dir()` | `@api` |
-| `UserSupport` | `get_current_user_id`, `current_user_can`, `user_can`, `wp_get_current_user` | `@internal` |
+| Class | Wraps |
+| --- | --- |
+| `AdminSupport` | wp-admin menu and notice APIs |
+| `CacheSupport` | the object cache (`wp_cache_*`) |
+| `MetaSupport` | the Metadata API for every meta type |
+| `OptionSupport` | `get_option()` |
+| `PostTypeSupport` | `register_post_type()` / `register_taxonomy()` |
+| `ShortcodeSupport` | the Shortcode API; a shortcode's output is filtered with `wp_kses_post()` unless the handler carries the framework's `#[TrustedOutput]` attribute |
+| `TransientSupport` | the Transients API |
+| `UploadSupport` | `wp_upload_dir()` |
 
-## Cron and async jobs
+Those eight are `@api`. The other classes of `src/Support/` are `@internal`: they serve the adapter, and a plugin calls the WordPress functions directly.
 
-Two separate concerns:
+## Queue and recurring commands
 
-- **Recurring events — `Cron/CronRegistrar`.** A consumer adds events with `addEvent($hook, CronInterval $interval, $callback)`. `CronInterval` is a closed enum (`EveryMinute`, `FiveMinutes`, `FifteenMinutes`, `ThirtyMinutes`, `Hourly`, `TwiceDaily`, `DailyMorning`), so an unknown recurrence fails at compile time instead of scheduling nothing. The custom intervals are registered on the `cron_schedules` filter under keys of the form `{component}_{case}`, so two plugins in one request keep independent schedules. Interval labels go through the host `TranslatorInterface`. The consumer kernel calls `register()` on `init` (priority 5) when the container binds the registrar.
-- **One-off async jobs — `Cron/Contract/JobSchedulerInterface`.** `enqueue($hook, $args)` queues a job that fires the action hook out of band. `Cron/JobScheduler::make($group, $actionScheduler)` picks the driver at call time: `ActionSchedulerDriver` when `as_enqueue_async_action()` exists (Action Scheduler, bundled with WooCommerce or installed on its own: persistent queue, retries, admin UI, WP-CLI runner), otherwise `WpCronDriver` (`wp_schedule_single_event`; pseudo-cron, no retry, identical hook and arguments within ten minutes are suppressed). Build the scheduler after `plugins_loaded`, or detection misses an Action Scheduler loaded by another plugin.
+The bus is Symfony Messenger. A plugin declares its transports in `messengerOptions()`:
 
-Locking, retries beyond the driver's own and job governance are not part of the adapter.
+- **`wp-action-scheduler://default`** queues each message as one Action Scheduler action on the hook `<component>_messenger_envelope`, in the group `<component>`. Without Action Scheduler on the site it falls back to WP-Cron single events, each with a lease that redelivers it when its run dies. A message is JSON of at most 7936 characters; no PHP serialization is written or read.
+- **`wp-failure://default?table=<tablePrefix>messenger_failures`** is the durable failure transport, a table the schema step creates when `WpPluginOptions::$failureTable` is `true`. The container build fails when a host transport has no durable failure transport.
+- A queued command implements the framework's `CommandInterface` (`toPayload()`, `fromPayload()`). It runs as the user who dispatched it, or with no user when it was dispatched from WP-Cron, WP-CLI or a queue runner.
+- `#[RecurringCommand]` with a fixed frequency of 60 seconds or more runs on WP-Cron. A cron expression or a calendar frequency runs on Action Scheduler and needs the `woocommerce/action-scheduler` package loaded before `plugins_loaded`.
+- `MessengerCommandRegistrar` adds `wp <root> failed show|retry|remove` and `wp <root> recurring run <command>`.
+- Delivery is at least once: keep handlers idempotent.
+
+The plugin's own work, one-off or recurring, runs as commands on the bus. The how-to is [Queue work and run recurring commands](../../../how-to/wordpress/cron).
 
 ## WooCommerce
 
 WooCommerce is optional and never a Composer dependency.
 
-- `Domain/WooCommerce/WooCommerceAvailability::isAvailable()` probes at runtime (`class_exists('WooCommerce')` or `function_exists('WC')`).
-- `Domain/WooCommerce/OrderReference` and `ProductReference` are lightweight read-only references that do not need WooCommerce loaded. They are `@internal`: they are outside the support promise.
-- `Security/Enum/WooCommerceCapability` lists the native WooCommerce capability strings next to `WpCapability`. Referencing a case never needs WooCommerce; granting one only matters once its roles (for example `shop_manager`) exist.
-- Action Scheduler, which WooCommerce bundles, is the preferred async job driver when present (see above).
+- `Domain\WooCommerce\WooCommerceAvailability::isAvailable()` probes at run time.
+- `Security\Enum\WooCommerceCapability` lists the native WooCommerce capability strings next to `WpCapability`, for `CapabilityRegistrar`. A plugin's capability map never names one: it maps domain keys to the plugin's own capabilities.
+- `Domain\WooCommerce\OrderReference` and `ProductReference` are `@internal`.
 
 Payments, webhooks and store integrations are not in this adapter.
 
 ## Database ($wpdb)
 
-- **`Database/WpdbConnectionAdapter`** (`@api`) is the only object in the adapter that knows `$wpdb`. Everything above it (query builders, repositories, domain) depends on the framework `ConnectionAdapterInterface`. Records and conditions are associative arrays; rows come back as `ARRAY_A`.
-- **`Database/WpdbSqlDialect`** (`@api`) is MySQL/MariaDB. WordPress raw SQL uses physical table names, so `table()` prepends the `$wpdb->prefix` (`wp_`, `wp_2_`, ...) instead of bracing the name as Moodle does. The connection adapter builds its own prefixed dialect from `$wpdb->prefix`, and `WpBootstrap` resolves `SqlDialectInterface` to that same instance. The record helpers on the connection adapter (`insert()`, `update()`, `delete()`, `find()`, `findAll()`) accept a logical or an already-prefixed name and add the prefix when it is missing.
+- **`Database\WpdbConnectionAdapter`** (`@api`) is the only object that knows `$wpdb`. Everything above it (query builders, repositories, models) depends on the framework's `ConnectionAdapterInterface`. Rows come back as associative arrays.
+- **`Database\WpTableNames`** (`@api`) maps a logical table name to `$wpdb->prefix . <tablePrefix> . <name>`, read on each call so it follows `switch_to_blog()`. The dialect's `table()` and the schema chain use it, so they agree on one physical name. A name that is not a bare identifier is refused.
+- **`Database\WpdbSqlDialect`** (`@api`) is MySQL and MariaDB.
+- **Schema.** The plugin's tables are declared with the framework's schema attributes on the classes of `schemaClasses()` and applied through `dbDelta()` by `Database\Schema\WpSchemaUpgrader`, at activation and at boot, when the stored version is behind `WpPluginOptions::$schemaVersion`. The upgrade is additive: a type or default change of an existing column throws instead of running ([Persistence](../../../how-to/wordpress/persistence)).
 - **Capabilities reported by `supports()`:**
 
 | `Capability` | Reported | Why |
-|---|---|---|
-| `Transactions` | yes | `$wpdb` runs `START TRANSACTION` / `COMMIT` / `ROLLBACK`; meaningful only on InnoDB |
-| `Streaming` | no | no unbuffered cursor; results are buffered |
-| `JsonWhere` | yes | MySQL 5.7+/8.0 JSON predicates |
-| `Returning` | no | MySQL has no `RETURNING` |
+| --- | --- | --- |
+| `Transactions` | yes | `START TRANSACTION` / `COMMIT` / `ROLLBACK`; meaningful only on InnoDB |
+| `JsonWhere` | yes | MySQL 8.0 and MariaDB 10.11 JSON functions |
 | `Upsert` | yes | `INSERT ... ON DUPLICATE KEY UPDATE` |
-| `SchemaDiff` | no | WordPress owns its schema through `dbDelta()` |
-| `RowLock` | yes | InnoDB `SELECT ... FOR UPDATE` / `LOCK IN SHARE MODE` (the shared lock MySQL 8.0, 8.4 and MariaDB all accept) |
+| `RowLock` | yes | InnoDB `SELECT ... FOR UPDATE` |
+| `Streaming`, `Returning`, `SchemaDiff` | no | results are buffered; MySQL has no `RETURNING`; WordPress owns its schema through `dbDelta()` |
 
-- **Schema.** The adapter ships no DDL adapter: WordPress owns its schema lifecycle through `dbDelta()`. `Persistence/VersionTracker` stores a schema version per library in a `wp_options` row written with `autoload = false`.
-- **Native content.** `Domain/Post/PostRepository`, `PostMetaRepository`, `Domain/User/UserRepository` and `UserMeta` cover `wp_posts`, `wp_postmeta` and users; `Persistence/PostQueryBuilder` builds `WP_Query`-backed reads over `wp_posts`.
+- **Native content.** `Domain\Post\PostRepository`, `PostMetaRepository`, `Domain\User\UserRepository` and `UserMeta` cover posts, post meta, users and user meta; `Persistence\PostQueryBuilder` builds `WP_Query` reads ([Repositories](../../../how-to/wordpress/repositories)).
 
 ## Boot diagnostics
 
-`Diagnostics/` is a post-autoload self-check: it proves that the packages built on the adapter loaded and booted, and gives health checks and pipelines a WP-CLI command to gate on. A URL that answers 200 does not prove that a plugin booted.
+`Diagnostics\` answers "did my package boot?" from the command line, so a health check or a pipeline can gate on it. A URL that answers `200` does not prove that a plugin booted.
 
-- **Registration.** `DiagnosticsRegistry` holds a WordPress filter name ([neutral default](./configuration#neutral-defaults) `middaglib_diagnostics`). `register(PackageProbe $probe)` adds the probe on that filter, so every plugin and theme that shares the filter name meets in one report, although each boots its own kernel. There is no static registry.
-- **`PackageProbe`.** A package name, its version, its kernel class, an optional entry class, an optional autoloader path and extra checks. It holds names only: declare it from the main plugin file, before the kernel boots, so a failed boot shows up as a failed check instead of a missing package.
-- **`BootReport`.** Per package, it checks that the entry class resolves (and from which file), which autoloader file the bootstrap chose when the package declares one, that the kernel booted (it reads `isBooted()` and never boots it) and that a version was declared, then runs the package's own checks. A check that throws becomes a failure and the next check still runs. An expected package that never registered, an entry on the filter that is not a probe, a duplicate name, or no package at all fail the report.
-- **Host-level checks.** `Contract\DiagnosticCheckInterface`, with `CallbackCheck` as a closure shorthand, adds a check with a `CheckScope` of `Boot` or `Render`. A render check covers what boot cannot see, for example that an admin page still emits the HTML shell and the core script bundles. Until a render check runs, the text and JSON output say that the report covers boot only.
-- **WP-CLI.** `DoctorCommandRegistrar` registers `wp <root> doctor` (neutral root `middaglib`; the consumer passes its own). The command takes `--expect=a,b`, `--strict` (warnings fail too) and `--format=text|json`, and exits `0` when healthy and `1` when broken. Outside WP-CLI, `register()` does nothing. Register the command from the main plugin file, so it exists when the kernel fails to boot.
+- **Registration.** `DiagnosticsRegistry` holds a WordPress filter name ([neutral default](./configuration#neutral-defaults) `middaglib_diagnostics`). `register(PackageProbe $probe)` adds the probe on that filter, so every plugin that shares the filter name meets in one report.
+- **`PackageProbe`.** A package name, its version, its kernel class, an optional entry class, extra checks and an optional autoloader path. It holds names only: declare it in the main plugin file, before the kernel boots, so a failed boot shows up as a failed check instead of a missing package.
+- **`BootReport`.** Per package, it checks that the entry class resolves and from which file, that the kernel booted (it never boots it) and that a version was declared. Then it runs the package's own checks, then the checks the kernel's options imply: `failure-table` when the plugin has a failure table, and `permalink-structure`. A check that throws becomes a failure and the next check still runs.
+- **Host-level checks.** `Contract\DiagnosticCheckInterface`, with `CallbackCheck` as a closure shorthand, adds a check with a `CheckScope` of `Boot` or `Render`. Until a render check runs, the report says that it covers boot only.
+- **WP-CLI.** `DoctorCommandRegistrar` registers `wp <root> doctor`. The command takes `--expect=a,b`, `--strict` (warnings fail too) and `--format=text|json`, and exits `0` when healthy, `1` when broken and `2` on a bad `--format`. Outside WP-CLI, `register()` does nothing.
 
-```php
-$registry = new DiagnosticsRegistry('acme_diagnostics');
-$registry->register(new PackageProbe('acme-shop', ACME_SHOP_VERSION, AcmeShopKernel::class));
-(new DoctorCommandRegistrar(new DoctorCommand($registry, ['acme-shop']), 'acme'))->register();
-```
-
-A health gate passes the full list of packages it expects: `wp acme doctor --expect=acme-shop,acme-quotes`. The list given to the constructor only applies when the package that registered the command loaded, so it cannot catch that package's own absence.
+The how-to is [Boot diagnostics](../../../how-to/wordpress/diagnostics).
 
 ## Out of scope by design
 
-- **Token authentication.** No bearer-token or JWT code ships here (guard: `tests/Architecture/NoBundledTokenAuthTest.php`). REST controllers depend on `RequestAuthenticatorInterface`; the default `WpSessionAuthenticator` resolves the WordPress session only. A consumer that accepts tokens composes and injects its own authenticator. See [Routing Surfaces](./routing-surfaces#authentication-seam).
-- **Governed concerns.** Item/EAV storage, query engine, audit and activity feeds, outbox, tenancy, rate limits, scopes, payments, webhooks and CRM live in proprietary packages downstream.
-- **Widgets and `admin-ajax.php`.** No `register_widget` / `WP_Widget` and no `admin-ajax` action handlers: consumers reach the front end through the three routing surfaces and the Inertia glue.
+- **Token authentication.** No bearer-token or JWT code ships here. A token plugin authenticates the request through WordPress's `determine_current_user`, and a plugin that accepts its bearer tokens confirms them with `WpPluginOptions::$bearerTokenCheck` ([REST controllers](../../../how-to/wordpress/rest-controllers#_6-accept-bearer-tokens)).
+- **Governed concerns.** Item storage, query engine, audit and activity feeds, outbox, tenancy, rate limits, payments, webhooks and CRM live in proprietary packages downstream.
+- **Widgets.** No `register_widget()` / `WP_Widget` surface. A plugin reaches the front end through the routing surfaces, shortcodes and the Inertia glue.
+- **Callbacks the adapter does not gate.** The adapter registers no block `render_callback`, no `register_rest_field()` callback, no meta `auth_callback` and no heartbeat handler. A plugin that registers one gates it itself ([Routing Surfaces](./routing-surfaces#callbacks-outside-the-kernel)).

@@ -1,44 +1,48 @@
 ---
-title: 'wordpress adapter — Definitions and Options'
+title: 'wordpress adapter — Definitions and Settings'
 ---
 
 # Register definitions, read options and add a settings page
 
-**Goal:** register post types, taxonomies, shortcodes and cron schedules from value objects, read your plugin's options, and build a tabbed settings page that saves them.
+**Goal:** register post types, taxonomies and shortcodes from value objects, read your plugin's options, and build a settings page that saves them, protected by your plugin's own capability.
 
 **Prerequisites:**
 
-- A plugin with a kernel and a container ([Getting started](../../tutorials/wordpress/getting-started)).
+- A plugin with a kernel ([Getting started](../../tutorials/wordpress/getting-started)). This guide calls it **Acme Notes**, component `acme-notes`, kernel `Acme\Notes\Core\Kernel`.
+- A capability map with the key `settings.manage`, mapped to `acme_notes_settings` and granted on activation ([The capability map](../../reference/adapters/wordpress/configuration#the-capability-map)).
 
-## 1. Register post types, taxonomies, shortcodes and schedules
+## 1. Register post types, taxonomies and shortcodes
 
-The definition value objects describe what WordPress registers, and `DefinitionRegistrar` registers them. Call it on `init`:
+The definition value objects describe what WordPress registers, and `DefinitionRegistrar` registers them. Call it on `init` from the kernel's `wire()`:
 
 ```php
-use Middag\WordPress\Definition\CronScheduleDefinition;
 use Middag\WordPress\Definition\DefinitionRegistrar;
 use Middag\WordPress\Definition\PostTypeDefinition;
 use Middag\WordPress\Definition\ShortcodeDefinition;
 use Middag\WordPress\Definition\TaxonomyDefinition;
 
-add_action('init', static function (): void {
-    (new DefinitionRegistrar())->register([
-        new PostTypeDefinition('acme_note', 'Note', 'Notes', ['supports' => ['title', 'custom-fields']]),
-        new TaxonomyDefinition('acme_label', ['acme_note'], 'Label', 'Labels'),
-        new ShortcodeDefinition('acme_note_count', static fn (): string => (string) wp_count_posts('acme_note')->publish),
-        new CronScheduleDefinition('acme_weekly', 7 * DAY_IN_SECONDS, 'Once a week'),
-    ]);
-});
+protected function wire(): void
+{
+    $this->on('init', static function (): void {
+        (new DefinitionRegistrar())->register([
+            new PostTypeDefinition('acme_note', 'Note', 'Notes', ['supports' => ['title', 'editor'], 'show_in_rest' => true]),
+            new TaxonomyDefinition('acme_label', ['acme_note'], 'Label', 'Labels'),
+            new ShortcodeDefinition('acme_note_count', static fn (): string => (string) wp_count_posts('acme_note')->publish),
+        ]);
+    });
+}
 ```
 
 - `PostTypeDefinition($slug, $singular, $plural, $args)` builds the labels from the two names and defaults to a private post type with an admin screen (`public => false`, `show_ui => true`, `supports => ['title']`). Keys in `$args` replace the defaults.
 - `TaxonomyDefinition($slug, $objectTypes, $singular, $plural, $args)` defaults to a private, flat taxonomy with an admin screen.
-- `ShortcodeDefinition($tag, $render)` registers the shortcode; `$render` must be callable.
-- `CronScheduleDefinition($slug, $intervalSeconds, $display)` adds a schedule on `cron_schedules`. Use it with `wp_schedule_event()`, as shown in [Cron](./cron#_5-use-a-schedule-of-your-own).
+- `ShortcodeDefinition($tag, $render)` registers the shortcode. Its output goes through `wp_kses_post()` before WordPress puts it on the page, unless the handler carries the framework's `#[TrustedOutput]` attribute and escapes its own output. A shortcode that returns the plugin's data checks access first, with `WpCallbackGate::isGranted()` ([Callbacks outside the kernel](../../reference/adapters/wordpress/routing-surfaces#callbacks-outside-the-kernel)).
+- A new post type changes the rewrite rules. Delete `rewrite_rules` in `onActivate()` so WordPress rebuilds them on the next request.
+
+Recurring work does not need a schedule of its own: run it as a recurring command ([Queue work and run recurring commands](./cron#_4-run-a-command-on-a-schedule)).
 
 ## 2. Read option values
 
-Each option is a plain row in `wp_options`:
+Read a plain `wp_options` row with `OptionSupport`, and pass the default every time:
 
 ```php
 use Middag\WordPress\Support\OptionSupport;
@@ -46,36 +50,41 @@ use Middag\WordPress\Support\OptionSupport;
 $perPage = (int) OptionSupport::get('acme_notes_per_page', 20);
 ```
 
-Pass the default every time you read: `OptionSupport::get()` hands its own default to `get_option()`, so a default stored elsewhere is not used when you leave it out.
+For values a site owner may also set from the environment, use the framework's `ConfigResolverInterface` with your plugin's prefixes ([Configuration resolution](../../reference/adapters/wordpress/configuration#configuration-resolution)).
 
 ## 3. Add a settings page
 
-`Settings\SettingsPageRegistrar` turns a tree of value objects (tabs, then sections, then fields) into WordPress Settings API calls: `add_settings_section()` for each section, and `register_setting()` with a sanitizer and `add_settings_field()` for each field. It does not add the menu entry or print the page. You do both, with the WordPress functions. Its constructor needs no argument: every parameter has a default.
+`Settings\SettingsPageRegistrar` turns a tree of value objects (tabs, then sections, then fields) into Settings API calls, adds the page to a menu with your mapped capability, and gates the page before it renders. The adapter registers it in the plugin's container: inject it.
 
-### Describe the tabs
-
-Keep the tree in one place, because both the registration and the page callback use it:
+Keep the page in one class. The class's `#[Auth]` is the access of the page:
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace Acme\Notes\Admin;
+namespace Acme\Notes\WordPress\Settings;
 
+use Middag\Framework\Http\Attribute\Auth;
 use Middag\WordPress\Settings\Enum\FieldType;
 use Middag\WordPress\Settings\Field;
 use Middag\WordPress\Settings\Section;
+use Middag\WordPress\Settings\SettingsPageRegistrar;
 use Middag\WordPress\Settings\Tab;
 
-final class NotesSettings
+#[Auth(capabilities: ['settings.manage'])]
+final readonly class NotesSettings
 {
-    public const string PAGE = 'acme-notes';
+    public const string PAGE = 'acme-notes-settings';
 
-    /**
-     * @return list<Tab>
-     */
-    public static function tabs(): array
+    public const string OPTION_GROUP = 'acme_notes_general';
+
+    public function __construct(
+        private SettingsPageRegistrar $registrar,
+    ) {}
+
+    /** @return list<Tab> */
+    public function tabs(): array
     {
         return [
             new Tab('general', 'General', [
@@ -89,99 +98,81 @@ final class NotesSettings
                         sanitizer: static fn (mixed $value): int => max(1, min(100, (int) $value)),
                     ),
                     new Field('acme_notes_show_author', 'Show the author', FieldType::Checkbox, '1'),
+                    new Field('acme_notes_digest_format', 'Digest format', FieldType::Select, 'text', options: [
+                        'text' => 'Plain text',
+                        'html' => 'HTML',
+                    ]),
                 ], description: 'How the note list looks.'),
-            ]),
-            new Tab('mail', 'Mail', [
-                new Section('acme_notes_digest', 'Digest', [
-                    new Field('acme_notes_digest_to', 'Send the digest to', FieldType::Email, description: 'Leave empty to send no digest.'),
-                    new Field(
-                        'acme_notes_digest_format',
-                        'Format',
-                        FieldType::Select,
-                        'text',
-                        options: ['text' => 'Plain text', 'html' => 'HTML'],
-                        sanitizer: static fn (mixed $value): string => \in_array($value, ['text', 'html'], true) ? $value : 'text',
-                    ),
-                ]),
             ]),
         ];
     }
 
-    public static function optionGroup(Tab $tab): string
+    /** Wire on admin_init. */
+    public function register(): void
     {
-        return 'acme_notes_' . $tab->slug;
+        $this->registrar->register(self::PAGE, self::OPTION_GROUP, $this->tabs(), 'settings.manage');
+    }
+
+    /** Wire on admin_menu. */
+    public function addPage(): void
+    {
+        $this->registrar->addPage(
+            'options-general.php',
+            self::PAGE,
+            'Acme Notes',
+            'Acme Notes',
+            'settings.manage',
+            self::class,
+            'renderPage',
+            $this->renderPage(...),
+        );
+    }
+
+    public function renderPage(): void
+    {
+        echo '<div class="wrap"><h1>' . esc_html(get_admin_page_title()) . '</h1>';
+        echo '<form method="post" action="options.php">';
+        settings_fields(self::OPTION_GROUP);
+        do_settings_sections($this->registrar->tabPage(self::PAGE, $this->tabs()[0]));
+        submit_button();
+        echo '</form></div>';
     }
 }
 ```
 
-- `Tab($slug, $title, $sections)`: the registrar registers the tab's sections under the page slug `{page}-{slug}`, here `acme-notes-general` and `acme-notes-mail`. `tabPage($page, $tab)` returns that slug.
-- `Section($id, $title, $fields, $description)`: one WordPress settings section. The description is printed, escaped, above the fields.
-- `Field($name, $title, $type, $default, $options, $description, $attributes, $sanitizer, $html)`: `$name` is the option name, so each field is its own row in `wp_options`. `$options` holds the choices (`value => label`) of a `Select` or a `CheckboxList`. `$attributes` adds HTML attributes to the control, with string values. A `CheckboxList` and a `RawHtml` field ignore it.
-- `FieldType` is a closed enum: `Text`, `Textarea`, `Number`, `Checkbox`, `CheckboxList`, `Select`, `Password`, `Email` and `RawHtml`. `RawHtml` prints the markup you pass in `$html` as it is, and not the stored value.
-
-### Register the tabs
-
-Register on `admin_init`. `add_settings_section()` and `add_settings_field()` exist only in the admin, and the registrar skips them without an error when they are missing.
+List the class in `hostEntries()` and wire it:
 
 ```php
-use Acme\Notes\Admin\NotesSettings;
-use Middag\WordPress\Settings\SettingsPageRegistrar;
+protected static function hostEntries(): array
+{
+    return [NotesSettings::class];
+}
 
-add_action('admin_init', static function (): void {
-    foreach (NotesSettings::tabs() as $tab) {
-        (new SettingsPageRegistrar())->register(NotesSettings::PAGE, NotesSettings::optionGroup($tab), [$tab]);
-    }
-});
+protected function wire(): void
+{
+    $this->on('admin_init', static fn () => static::get(NotesSettings::class)->register());
+    $this->on('admin_menu', static fn () => static::get(NotesSettings::class)->addPage());
+}
 ```
 
-`register($page, $optionGroup, $tabs, $capability = 'manage_options')` registers every field of `$tabs` under one option group. Use one option group per tab: call `register()` once per tab, each with its own `$optionGroup`, as the sample does. Use a new registrar for each call: a second `register()` call on the same registrar registers the tabs of the first call again. On save, WordPress writes every option of the submitted group, and an option that is not in the form is saved as an empty value (`''`, `0` or `[]` with the default sanitizers). With one group for all tabs, saving one tab would clear the fields of the others.
+- `register($page, $optionGroup, $tabs, $capabilityKey)` registers every field under one option group, with the mapped capability of the key. It filters `option_page_capability_{group}`, so `options.php` checks your capability instead of `manage_options`.
+- `addPage($parentSlug, $page, $pageTitle, $menuTitle, $capabilityKey, $controller, $action, $render)` adds the page under a parent menu (`options-general.php` for **Settings**, or your plugin's own menu slug) with the mapped capability. Before `$render` runs, the page callback asks the gate for `$controller::$action`, the method whose `#[Auth]` decides; a refusal ends with `wp_die()` `401` or `403`. It returns the page's hook suffix, or `false`.
+- `tabPage($page, $tab)` returns the slug a tab's sections register under, `{page}-{tab}`.
+- The key has no default, and an unmapped key is a `LogicException`.
 
-### Add the menu entry and the page
+### Several tabs
 
-The page callback prints the tab links and a form that posts to `options.php`. `settings_fields()` prints the group and the nonce, and `do_settings_sections()` prints the active tab:
+Use one option group per tab: call `register()` once per tab, each with its own group, and print the active tab's group and sections. WordPress saves every option of the posted group and writes an empty value for the ones missing from the form, so a group shared by several tabs makes saving one tab erase the fields of the others.
 
-```php
-use Acme\Notes\Admin\NotesSettings;
-use Middag\WordPress\Settings\SettingsPageRegistrar;
+### The value objects
 
-add_action('admin_menu', static function (): void {
-    add_options_page('Acme Notes', 'Acme Notes', 'manage_options', NotesSettings::PAGE, static function (): void {
-        $tabs = NotesSettings::tabs();
-        $requested = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : '';
-        $active = $tabs[0];
-
-        foreach ($tabs as $tab) {
-            if ($tab->slug === $requested) {
-                $active = $tab;
-            }
-        }
-
-        echo '<div class="wrap"><h1>' . esc_html(get_admin_page_title()) . '</h1><nav class="nav-tab-wrapper">';
-        foreach ($tabs as $tab) {
-            printf(
-                '<a href="%s" class="nav-tab%s">%s</a>',
-                esc_url(add_query_arg(['page' => NotesSettings::PAGE, 'tab' => $tab->slug], admin_url('options-general.php'))),
-                $tab->slug === $active->slug ? ' nav-tab-active' : '',
-                esc_html($tab->title),
-            );
-        }
-        echo '</nav><form method="post" action="options.php">';
-        settings_fields(NotesSettings::optionGroup($active));
-        do_settings_sections((new SettingsPageRegistrar())->tabPage(NotesSettings::PAGE, $active));
-        submit_button();
-        echo '</form></div>';
-    });
-});
-```
-
-The registrar does not use the tab title: the tab links are yours. After the save, WordPress returns to the same URL, with the tab, and a page under **Settings** shows the "Settings saved." notice. A page added with `add_menu_page()` must call `settings_errors()` itself to show it.
+- `Tab($slug, $title, $sections)`; `Section($id, $title, $fields, $description = '')`, whose description is printed, escaped, above the fields.
+- `Field($name, $title, $type = FieldType::Text, $default = '', $options = [], $description = '', $attributes = [], $sanitizer = null, $html = '')`: `$name` is the option name, so each field is its own row in `wp_options`. `$options` holds the choices (`value => label`) of a `Select` or a `CheckboxList`. `$attributes` adds HTML attributes to the control.
+- `FieldType` is a closed enum: `Text`, `Textarea`, `Number`, `Checkbox`, `CheckboxList`, `Select`, `Password`, `Email` and `RawHtml`. `RawHtml` prints the markup in `$html`.
 
 ### What happens on save
 
-`options.php` checks the nonce and the capability of the group (`manage_options` by default). Then, for each field, the registrar's sanitizer runs:
-
-1. If the current user does not have the capability given to `register()`, it keeps the stored value.
-2. Else it runs the field's `$sanitizer`, or the default of its type:
+`options.php` checks the nonce and your mapped capability. Then, for each field, the sanitizer runs: when the current user lacks the capability, it keeps the stored value; otherwise it runs the field's `$sanitizer`, or the default of its type:
 
 | Type | Stored value |
 | --- | --- |
@@ -193,30 +184,21 @@ The registrar does not use the tab title: the tab links are yours. After the sav
 | `CheckboxList` | the checked values, each through `sanitize_text_field()` |
 | `RawHtml` | `wp_kses_post()` |
 
-Read the values as in section 2, with the same default as the field:
-
-```php
-use Middag\WordPress\Support\OptionSupport;
-
-$perPage = (int) OptionSupport::get('acme_notes_per_page', 20);
-$showAuthor = OptionSupport::get('acme_notes_show_author', '1') === '1';
-```
-
-The registered default (`$default` of the field) applies only in the requests where `register()` ran, which are admin requests. Pass the default when you read.
+Read the values as in step 2, with the same default as the field: the field's default applies only in the requests where `register()` ran.
 
 ## What can go wrong
 
-- **`Unsupported definition: ...`** or **`Shortcode "..." render must be callable.`** `DefinitionRegistrar` received an object it does not know, or a shortcode whose renderer is not callable.
-- **The post type or the schedule does not exist yet.** The definitions exist only after the `init` callback ran. Code that uses them earlier, or on `init` at a priority below 10, does not find them.
-- **Saving one tab clears the fields of another tab.** The tabs share one option group. Give each tab its own group, as in [Add a settings page](#_3-add-a-settings-page).
-- **The page shows no fields, or saving fails with `The ... options page is not in the allowed options list.`** `register()` did not run on that request, or it ran before the admin loaded `add_settings_section()` (on `init`, for example), so the registrar skipped the sections and fields without an error. Call it on `admin_init`, which also runs on the `options.php` save request.
-- **A user who can open the page gets "Sorry, you are not allowed to manage options for this site."** `options.php` requires `manage_options` for the group whatever capability you pass to `register()`. To let another capability save, filter `option_page_capability_{group}`, for example `add_filter('option_page_capability_acme_notes_general', static fn (): string => 'edit_posts')`, and use the same capability in `register()` and in the menu entry.
-- **A save keeps the old value, without an error.** The current user does not have the capability given to `register()`. The same check applies to `update_option()` calls in every request where `register()` ran, including `admin-ajax.php` and `admin-post.php` requests with no logged-in user.
-- **`Invalid HTML attribute name "..." on field "..."`** (`SettingsRenderException`). A key of `$attributes` is not a valid attribute name. The error comes when the page prints the field, not when you register it.
-- **A value outside the choices or the limits is saved.** The default sanitizers do not check a `Select` value against `$options`, and `min` and `max` only limit the browser. Pass a `$sanitizer`, as for `acme_notes_per_page` and `acme_notes_digest_format`.
-- **The stored password is in the page source.** A `Password` field prints the stored value in its `value` attribute.
+- **`LogicException` from `register()`.** The capability key is not in the map, the option group is one of WordPress's own (`general`, `reading`, `options` and the other groups of `options.php`), or a field is named after an option of WordPress (`siteurl`, `default_role`, `users_can_register` and the rest) or of another group. Use your plugin's own group and option names.
+- **`The service "...NotesSettings" cannot be read through Kernel::get()`.** List the class in `hostEntries()`.
+- **The page shows no fields, or saving fails with `The ... options page is not in the allowed options list.`** `register()` did not run on that request. Call it on `admin_init`, which also runs on the `options.php` save.
+- **A user who can open the page gets `403`.** The user lacks the mapped capability, or the menu and the page name different keys. Use the same key in `register()`, `addPage()` and the class's `#[Auth]`.
+- **A value outside the choices or the limits is saved.** The default sanitizers do not check a `Select` value against `$options`, and `min` and `max` only limit the browser. Pass a `$sanitizer`.
+- **The stored password is in the page source.** A `Password` field prints the stored value in its `value` attribute. Keep secrets in the environment and read them with the config resolver.
+- **`Invalid HTML attribute name "..." on field "..."`** (`SettingsRenderException`). A key of `$attributes` is not a valid attribute name. The error comes when the page prints the field.
+- **The post type does not exist yet.** The definitions exist only after the `init` callback ran. Code that uses them earlier, or on `init` before your callback, does not find them.
 
 ## Reference
 
-- [Support layer](../../reference/adapters/wordpress/#support-layer): `OptionSupport` and `PostTypeSupport`.
-- [Public surface](/framework/reference/adapters/wordpress/#public-surface): the `Settings` builders are part of the adapter's `@api` surface.
+- [Callbacks outside the kernel](../../reference/adapters/wordpress/routing-surfaces#callbacks-outside-the-kernel): how the settings page and shortcodes are gated.
+- [Support layer](../../reference/adapters/wordpress/#support-layer): `OptionSupport`, `PostTypeSupport` and `ShortcodeSupport`.
+- [Public surface](../../reference/adapters/wordpress/#public-surface): the `Settings` and `Definition` builders are `@api`.

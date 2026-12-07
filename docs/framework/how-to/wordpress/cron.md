@@ -1,183 +1,241 @@
 ---
-title: 'wordpress adapter — Cron'
+title: 'wordpress adapter — Queue Work and Recurring Commands'
 ---
 
-# Schedule recurring events and background jobs
+# Queue work and run recurring commands
 
-**Goal:** run a service method on a schedule through WP-Cron, remove the schedule when the plugin is deactivated, and queue one-off background jobs.
+**Goal:** run work outside the request as queued commands on Action Scheduler or WP-Cron, run a command on a schedule, and inspect and retry failed messages with WP-CLI.
 
 **Prerequisites:**
 
-- A plugin with a kernel and a container ([Getting started](../../tutorials/wordpress/getting-started)), with a `WpComponentContext` bound as `HostComponentContextInterface`.
-- The connection, `NoteSchema` and `NoteStore` bound as in [Persistence](./persistence#_1-bind-the-connection-and-the-version-tracker). The job below uses `NoteStore`.
-- The constants `ACME_NOTES_FILE`, `ACME_NOTES_DIR` and `ACME_NOTES_VERSION`, defined in the main plugin file as in [Boot diagnostics](./diagnostics#_1-declare-the-probe-in-the-main-plugin-file).
-- A `TranslatorInterface` binding for the interval labels. This guide uses the framework's `FallbackTranslator`, which returns the English labels unchanged.
+- A plugin with a kernel ([Getting started](../../tutorials/wordpress/getting-started)). This guide calls it **Acme Notes**, component `acme-notes`, table prefix `acme_notes_`, kernel `Acme\Notes\Core\Kernel`.
+- WP-CLI, for the operator commands.
 
-Two classes cover two needs:
+The queue is Symfony Messenger. A command is a small data object, a handler runs it, and the adapter's transports carry it between requests. You never schedule a WordPress hook by hand for the plugin's own work.
 
-| Need | Class | Mechanism |
-| --- | --- | --- |
-| A recurring event | `Cron\CronRegistrar` with `Cron\Enum\CronInterval` | `wp_schedule_event()` and the `cron_schedules` filter |
-| A one-off job, out of the request | `Cron\JobScheduler` and `Cron\Contract\JobSchedulerInterface` | Action Scheduler when present, else `wp_schedule_single_event()` |
+| Piece | What it is |
+| --- | --- |
+| `wp-action-scheduler://default` | the async transport: one Action Scheduler action per message, or a WP-Cron single event when the site has no Action Scheduler |
+| `wp-failure://default?table=...` | the durable failure transport: a table of the plugin |
+| `CommandInterface` | the framework contract of a queued command |
+| `#[RecurringCommand]` | puts a command on a schedule |
+| `MessengerCommandRegistrar` | adds `wp <root> failed` and `wp <root> recurring run` |
 
-## 1. Write the job
+## 1. Declare the transports
 
-The job is an ordinary service:
+Turn on the failure table in `plugin()` and declare the transports in `messengerOptions()`. The failure table is always `<tablePrefix>messenger_failures`, and the schema step creates it, so the schema version is 1 or more:
+
+```php
+use Acme\Notes\Domain\Command\ReindexNote;
+use Acme\Notes\Domain\Command\SendDigest;
+use Middag\Framework\Bus\DependencyInjection\MessengerOptions;
+use Middag\Framework\Bus\DependencyInjection\TransportOptions;
+
+protected static function plugin(): WpPluginOptions
+{
+    return new WpPluginOptions(
+        pluginFile: \dirname(__DIR__, 2) . '/acme-notes.php',
+        componentName: 'acme-notes',
+        tablePrefix: 'acme_notes_',
+        schemaVersion: 1,
+        failureTable: true,
+    );
+}
+
+protected static function messengerOptions(): MessengerOptions
+{
+    return new MessengerOptions(
+        transports: [
+            'async' => new TransportOptions('wp-action-scheduler://default'),
+            'failed' => new TransportOptions('wp-failure://default?table=acme_notes_messenger_failures'),
+        ],
+        failureTransport: 'failed',
+        routing: [
+            ReindexNote::class => ['async'],
+            SendDigest::class => ['async'],
+        ],
+    );
+}
+```
+
+- A message routed to `async` is queued; any other message runs in the request that dispatches it.
+- The container build fails when a host transport has no durable failure transport, or one on another table.
+- Each queued message is one Action Scheduler action on the hook `acme-notes_messenger_envelope`, in the group `acme-notes`. Without Action Scheduler, the transport uses WP-Cron single events, each with a lease that redelivers it when its run dies, up to `WpPluginOptions::$maxRedeliveries` times.
+
+## 2. Write a command and its handler
+
+A queued command implements the framework's `CommandInterface`. The transport stores `toPayload()` as JSON and rebuilds the command with `fromPayload()`; no PHP serialization is written or read. Keep it to data, never a service:
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace Acme\Notes\Cron;
+namespace Acme\Notes\Domain\Command;
 
-use Acme\Notes\Domain\NoteStore;
+use Middag\Framework\Bus\Contract\CommandInterface;
 
-final class DigestJob
+final readonly class ReindexNote implements CommandInterface
 {
     public function __construct(
-        private readonly NoteStore $notes,
+        public int $noteId,
     ) {}
 
-    public function run(): void
+    public function toPayload(): array
     {
-        update_option('acme_notes_last_digest', $this->notes->countOpen(), false);
+        return ['noteId' => $this->noteId];
+    }
+
+    public static function fromPayload(array $payload): static
+    {
+        return new self((int) $payload['noteId']);
     }
 }
 ```
 
-## 2. Register the event
-
-Bind the registrar, the job and the lifecycle in `buildContainer()`:
+The handler is a service with Symfony's `#[AsMessageHandler]`. Discovery registers it:
 
 ```php
-use Acme\Notes\Cron\DigestJob;
-use Middag\Framework\Translation\Contract\TranslatorInterface;
-use Middag\Framework\Translation\FallbackTranslator;
-use Middag\WordPress\Cron\CronRegistrar;
-use Middag\WordPress\Runtime\PluginLifecycle;
-use Symfony\Component\DependencyInjection\Reference;
+<?php
 
-$builder->register(TranslatorInterface::class, FallbackTranslator::class)->setPublic(true);
-$builder->register(CronRegistrar::class)->setAutowired(true)->setPublic(true);
-$builder->register(DigestJob::class)->setAutowired(true)->setPublic(true);
-$builder->register(PluginLifecycle::class)
-    ->setArguments([ACME_NOTES_FILE, new Reference(CronRegistrar::class)])
-    ->setPublic(true);
-```
+declare(strict_types=1);
 
-`ACME_NOTES_FILE` is `__FILE__` of your main plugin file. Then add the event in your kernel's `onBoot()`:
+namespace Acme\Notes\WordPress\Message;
 
-```php
-use Acme\Notes\Cron\DigestJob;
-use Middag\WordPress\Cron\CronHandler;
-use Middag\WordPress\Cron\CronRegistrar;
-use Middag\WordPress\Cron\Enum\CronInterval;
+use Acme\Notes\Domain\Command\ReindexNote;
+use Acme\Notes\Domain\NoteIndex;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
-protected function onBoot(ContainerInterface $container): void
+#[AsMessageHandler]
+final readonly class ReindexNoteHandler
 {
-    $container->get(CronRegistrar::class)->addEvent(
-        'acme_notes_digest',
-        CronInterval::DailyMorning,
-        CronHandler::dispatch($container, DigestJob::class, 'run'),
-    );
+    public function __construct(
+        private NoteIndex $index,
+    ) {}
+
+    public function __invoke(ReindexNote $command): void
+    {
+        $this->index->rebuild($command->noteId);
+    }
 }
 ```
 
-- `addEvent($hook, $interval, $callback)` only collects the event. The kernel calls the registrar's `register()` on `init` at priority 5. `register()` adds your callback to the action `$hook`, adds the adapter's intervals on `cron_schedules`, and schedules the event when it is not scheduled yet.
-- `CronHandler::dispatch()` returns a closure that resolves `DigestJob` from the container when the event fires and calls `run()`. If the service is missing or `run()` throws, it logs the error and returns, so one failing job does not stop WP-Cron.
-- The interval is a closed enum: `EveryMinute`, `FiveMinutes`, `FifteenMinutes`, `ThirtyMinutes`, `Hourly`, `TwiceDaily` and `DailyMorning` (every 24 hours, first run at the next 06:00). Each one is registered under a key with your component name, for example `acme-notes_daily_morning`, so two plugins keep separate schedules.
+Delivery is at least once, so a handler is idempotent: running it twice leaves the same result.
 
-Check the result with WP-CLI:
+## 3. Dispatch it
+
+Inject Symfony's `MessageBusInterface` where the work starts:
+
+```php
+use Acme\Notes\Domain\Command\ReindexNote;
+use Symfony\Component\Messenger\MessageBusInterface;
+
+final readonly class NoteService
+{
+    public function __construct(
+        private MessageBusInterface $bus,
+    ) {}
+
+    public function rename(int $noteId, string $title): void
+    {
+        // ... save the title ...
+        $this->bus->dispatch(new ReindexNote($noteId));
+    }
+}
+```
+
+The message runs as the user who dispatched it: `current_user_can()` and the default post author follow that user in the handler. A message dispatched from WP-Cron, WP-CLI or a queue runner runs with no user. A message is at most 7936 characters of JSON, the user stamp included.
+
+## 4. Run a command on a schedule
+
+Put `#[RecurringCommand]` on the command class. Discovery finds it, and the adapter keeps the schedule in step with the plugin:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Notes\Domain\Command;
+
+use Middag\Framework\Bus\Attribute\RecurringCommand;
+use Middag\Framework\Bus\Contract\CommandInterface;
+
+#[RecurringCommand(every: 86400)]
+final readonly class SendDigest implements CommandInterface
+{
+    public function toPayload(): array
+    {
+        return [];
+    }
+
+    public static function fromPayload(array $payload): static
+    {
+        return new self();
+    }
+}
+```
+
+- **A fixed frequency of 60 seconds or more** (`every: 3600`) runs on WP-Cron. Each tick dispatches the command; because `SendDigest` is routed to `async`, the tick only enqueues it, and the queue runs it with Symfony's retries and the failure table behind it.
+- **A cron expression** (`cron: '0 6 * * *'`, five fields or one of the six macros, in UTC) or **a calendar frequency** runs on Action Scheduler and needs it on the site. Require the package and load it from the main plugin file before `plugins_loaded`:
+
+  ```bash
+  composer require woocommerce/action-scheduler
+  ```
+
+  ```php
+  require __DIR__ . '/vendor/autoload.php';
+  require_once __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php';
+  ```
+
+- Anything else fails the container build: a frequency under 60 seconds, or an Action Scheduler schedule without Action Scheduler.
+- `arguments` passes named constructor arguments to the command, scalars or lists of scalars: `#[RecurringCommand(every: 3600, arguments: ['scope' => 'open'])]`.
+
+## 5. Add the operator commands
+
+Register the WP-CLI commands in `wire()`, under a root of your own:
+
+```php
+use Middag\WordPress\Bus\MessengerCommandRegistrar;
+use Middag\WordPress\Bus\MessengerConsole;
+
+$this->on('cli_init', static function (): void {
+    (new MessengerCommandRegistrar(static::get(MessengerConsole::class), 'acme'))->register();
+});
+```
+
+The root is lowercase letters, digits and dashes. Outside WP-CLI, `register()` does nothing.
 
 ```bash
-wp cron event list --fields=hook,next_run_gmt,recurrence | grep acme_notes
-wp cron event run acme_notes_digest
+wp acme recurring run SendDigest   # run a recurring command now, in this process
+wp acme failed show                # list the failed messages
+wp acme failed show 12             # one message, with its error
+wp acme failed retry 12            # retry it; the row is claimed, so two operators never run it twice
+wp acme failed remove 12           # drop it
 ```
 
-## 3. Unschedule on deactivation
+`recurring run` takes the command's class or its short name. The `failed` commands are Symfony's `messenger:failed:*` commands over the plugin's failure table. Action Scheduler's own screen (**Tools > Scheduled Actions**, group `acme-notes`) shows the queued actions.
 
-`PluginLifecycle` runs your activation callbacks, and on deactivation runs your callbacks and then `CronRegistrar::unregister()`, which removes the next run of every event you added. Hook it from the main plugin file:
+## 6. What the lifecycle does with the queue
 
-```php
-use Acme\Notes\AcmeNotesKernel;
-use Middag\WordPress\Runtime\PluginLifecycle;
+- **Deactivation** parks the pending WP-Cron messages and clears the recurring schedule.
+- **Activation** restores them and creates the failure table when it is missing.
+- **Uninstall** removes the plugin's actions, events, options and failure table, and nothing of another plugin.
 
-add_action('plugins_loaded', [AcmeNotesKernel::class, 'init']);
-
-// On the activation request plugins_loaded has already fired, so get() boots the kernel here.
-register_activation_hook(__FILE__, static function (): void {
-    AcmeNotesKernel::get(PluginLifecycle::class)->activate();
-});
-register_deactivation_hook(__FILE__, static function (): void {
-    AcmeNotesKernel::get(PluginLifecycle::class)->deactivate();
-});
-```
-
-Add activation work in `onBoot()`, for example the schema install from [Persistence](./persistence#_2-create-the-table-on-activation):
-
-```php
-use Acme\Notes\Domain\NoteSchema;
-use Middag\WordPress\Runtime\PluginLifecycle;
-
-$lifecycle = $container->get(PluginLifecycle::class);
-$lifecycle->onActivate(static fn () => $container->get(NoteSchema::class)->install());
-```
-
-WordPress activates a plugin by loading its main file after `plugins_loaded` has run, so your `plugins_loaded` callback never fires on that request. That is why the activation callback reaches the lifecycle through `AcmeNotesKernel::get()`, which boots the kernel, and why `PluginLifecycle::register()` is not called from `onBoot()`.
-
-## 4. Queue a one-off job
-
-`JobScheduler::make()` returns the best driver available when you call it:
-
-```php
-use Middag\WordPress\Cron\JobScheduler;
-
-$jobs = JobScheduler::make('acme-notes');   // the group name, used by Action Scheduler
-
-// Fires the action acme_notes_reindex with 42, outside the current request.
-$jobs->enqueue('acme_notes_reindex', [42]);
-
-add_action('acme_notes_reindex', static function (int $noteId): void {
-    // ...
-});
-```
-
-| Driver | Chosen when | Behaviour |
-| --- | --- | --- |
-| `ActionSchedulerDriver` | `as_enqueue_async_action()` exists (Action Scheduler, bundled with WooCommerce or installed alone) | persistent queue, retries, admin screen, WP-CLI runner |
-| `WpCronDriver` | otherwise | `wp_schedule_single_event()` for now; no retry |
-
-`enqueue()` returns `false` when the job was not queued. Type-hint `JobSchedulerInterface` in the services that queue jobs.
-
-## 5. Use a schedule of your own
-
-`CronRegistrar` only takes `CronInterval` cases. For another recurrence, add the schedule with a `CronScheduleDefinition` (see [Definitions and options](./settings#_1-register-post-types-taxonomies-shortcodes-and-schedules)) and schedule the event with the WordPress functions:
-
-WordPress refuses an event whose schedule it does not know, so schedule it only after `DefinitionRegistrar` has added `acme_weekly`. The definitions are registered on `init` at the default priority 10, so use a later priority:
-
-```php
-add_action('init', static function (): void {
-    if (!wp_next_scheduled('acme_notes_weekly')) {
-        wp_schedule_event(time(), 'acme_weekly', 'acme_notes_weekly');
-    }
-}, 20);
-```
-
-Unschedule such an event yourself in an `onDeactivate()` callback, with `wp_clear_scheduled_hook('acme_notes_weekly')`.
+On multisite each step runs on every site the plugin is on. You write no code for any of it.
 
 ## What can go wrong
 
-- **The event is never scheduled.** The registrar is not in the container, so the kernel skips it, or `addEvent()` ran after `init` priority 5. Add events in `onBoot()`.
-- **Changing the interval has no effect.** `register()` schedules an event only when none is scheduled for the hook. Clear the old schedule first (`wp cron event delete acme_notes_digest`, or deactivate and reactivate the plugin).
-- **The daily run is not at 06:00 local time.** `DailyMorning` computes 06:00 in PHP's default timezone, which WordPress sets to UTC.
-- **Nothing runs on a quiet site.** WP-Cron runs on page loads. On a site with little traffic, or with `DISABLE_WP_CRON`, trigger it from the system cron (`wp cron event run --due-now`).
-- **An error in the job leaves no trace.** `CronHandler` logs through the PSR-3 logger it finds in your container (a `Psr\Log\LoggerInterface` binding, then the framework's logger factory), else through `error_log()`. Check the PHP error log.
-- **`enqueue()` returns `false` with `WpCronDriver`.** WordPress refuses a single event with the same hook and arguments within ten minutes of an identical one.
-- **Action Scheduler is not detected.** Call `JobScheduler::make()` after `plugins_loaded`, when other plugins have loaded it.
+- **The plugin is inert after you add a recurring command.** The container build failed: the frequency is under 60 seconds, or the schedule needs Action Scheduler and the site has none. The PHP error log names the command.
+- **`A plugin with a failure table has a schema version of 1 or more.`** Set `schemaVersion` in `WpPluginOptions`.
+- **Nothing runs on a quiet site.** WP-Cron runs on page loads. On a site with little traffic, or with `DISABLE_WP_CRON`, run it from the system cron (`wp cron event run --due-now`), and run the Action Scheduler queue with `wp action-scheduler run`.
+- **A long handler runs twice.** Action Scheduler marks an action that runs longer than its failure period as failed. Set `action_scheduler_failure_period` above the longest handler, and keep handlers idempotent.
+- **`dispatch()` throws `WpTransportException`.** The message encodes to more than 7936 characters (carry ids, not records), or it was dispatched before Action Scheduler initialised on `init`. Dispatch from `init` or later.
+- **A message goes to the failure table without running.** Its user stamp is not a WordPress user id above zero.
+- **`wp acme failed` is not a registered command.** `wire()` did not run, because the boot failed, or the `cli_init` callback is missing.
+- **The failure table is missing.** `wp acme doctor` reports it as `failure-table` ([Boot diagnostics](./diagnostics)). Deactivate and activate the plugin to run the schema step.
 
 ## Reference
 
-- [Cron and async jobs](../../reference/adapters/wordpress/#cron-and-async-jobs): both concerns and their drivers.
-- [Configuration & Identity](../../reference/adapters/wordpress/configuration#component-identity): the component name in the schedule keys.
-- [Command bus, handlers and scheduling](../../reference/command-bus): the framework's command bus.
+- [Queue and recurring commands](../../reference/adapters/wordpress/#queue-and-recurring-commands): the transports and their limits.
+- [Command bus, handlers and scheduling](../../reference/command-bus): the framework's bus, `CommandInterface` and `#[RecurringCommand]`.
+- [Configuration & Identity](../../reference/adapters/wordpress/configuration#lifecycle): what activation, deactivation and uninstall do.

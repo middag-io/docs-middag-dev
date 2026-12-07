@@ -4,109 +4,196 @@ title: 'wordpress adapter — Configuration & Identity'
 
 # Configuration & Identity
 
-Reference for how a WordPress plugin gives `middag-io/wordpress` its identity and configuration. Backs [WP-002](https://github.com/middag-io/middag-php-wordpress/blob/main/docs/decisions/WP-002-config-resolver-neutral-default-prefix.md) (injected per-plugin identity, neutral defaults, no mutable static state), which applies [FW-015](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-015-hosts-are-adapters-of-framework-ports.md) and [FW-016](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-016-statics-as-a-bounded-exception.md) to WordPress.
+Reference for how a WordPress plugin declares itself to `middag-io/wordpress`: the plugin kernel, its options, the boot and the lifecycle, the injected component identity, configuration and the neutral defaults. Backs [WP-011](https://github.com/middag-io/middag-php-wordpress/blob/main/docs/decisions/WP-011-runtime-container-events-and-facades.md) (runtime, container, events and facades) and [WP-002](https://github.com/middag-io/middag-php-wordpress/blob/main/docs/decisions/WP-002-config-resolver-neutral-default-prefix.md) (injected per-plugin identity, neutral defaults), which apply [FW-015](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-015-hosts-are-adapters-of-framework-ports.md) and [FW-016](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-016-statics-as-a-bounded-exception.md) to WordPress. A first plugin built step by step is in [Getting started](../../../tutorials/wordpress/getting-started).
 
 ## Why it is shaped this way
 
-Several WordPress plugins built on the adapter can run in one PHP process and one request. Anything process-wide — a static property, a single identity slot, a shared prefix — is shared by all of them, and the last writer wins. So the adapter keeps every piece of per-plugin state on instances that each plugin builds in its own container.
+Several WordPress plugins built on the adapter run in one PHP process and one request. Anything process-wide, such as a static property, a single identity slot or a shared prefix, is shared by all of them, and the last writer wins. So each plugin has its own kernel instance, its own container, its own facade and Model slots and its own names, and the adapter keeps no other per-plugin state.
 
-The Moodle adapter is the deliberate opposite: Moodle loads one component per request, and `lib.php` callbacks, hooks and scheduled tasks cannot receive injected services, so its kernel keeps a static singleton. See [Bridge Contracts](../../bridge-contracts) and [Architecture §9](../../../explanation/architecture) for the framework's bounded static slots.
+## The plugin kernel
 
-## The consumer kernel
+`Runtime\WpKernel` (`@api`, abstract) is the adapter's base kernel. It implements the framework's `HostKernelInterface` and owns the boot, the container, the failure boundary and the lifecycle. Each plugin declares one `final class Kernel extends WpKernel` and supplies its values. The base keeps one instance per plugin class, so two plugins never share a kernel or a container; a static entry called on `WpKernel` itself throws `LogicException`.
 
-`Runtime/Kernel` (`@api`, abstract) implements the framework `KernelInterface` and holds no static state. The consumer subclasses it under its own namespace and provides two things:
+### What the plugin supplies
+
+| Member | Required | Returns |
+| --- | --- | --- |
+| `plugin(): WpPluginOptions` | yes | the plugin's values ([below](#plugin-options)) |
+| `facadeBase(): string` | yes | the plugin's abstract facade base, an `AbstractFacade` subclass whose `facadeSlot()` returns its own class |
+| `hookFacade(): string` | yes | a `HookFacade` subclass whose `facadeSlot()` returns the facade base |
+| `modelBase(): string` | yes | an abstract `Model` subclass that uses `OwnsModelSlot`; every model of the plugin extends it |
+| `messengerOptions(): MessengerOptions` | yes | the bus transports and routing; `new MessengerOptions()` for none ([Queue work](../../../how-to/wordpress/cron)) |
+| `moduleDirectories(): array` | yes | rows `[root, namespace]` for the framework's `ServiceDiscovery`, with the optional keys `exclude` (globs, `ServiceDiscovery::DEFAULT_EXCLUDE` when absent) and `sourceDirectory` (`src` when absent) |
+| `wire(): void` | yes | the plugin's entry hooks, added with `$this->on()` and `$this->shortcode()` |
+| `schemaClasses(): array` | no | the classes that carry the schema attributes of the plugin's tables ([Persistence](../../../how-to/wordpress/persistence)) |
+| `hostEntries(): array` | no | the ids of the plugin's own services that WordPress callbacks read with `Kernel::get()` |
+| `services(ContainerBuilder $builder): void` | no | explicit definitions; they win over discovery and over the adapter's defaults |
+| `onActivate(): void` | no | static activation step, run without a container |
+| `onDeactivate(): void` | no | static deactivation step, run without a container |
+| `onUninstall(): void` | no | static uninstall step, run without a container |
+
+Every concrete `AbstractModule` that discovery finds is a module: its `register()` and then its `boot()` run in dependency order at boot. Every discovered class that implements the framework's `HookRegisterInterface` is a hook class ([Hooks](../../../how-to/wordpress/hooks)).
+
+### Static entries
+
+All are `final` and late-bound to the plugin's class.
+
+| Entry | Use |
+| --- | --- |
+| `Kernel::init()` | hook on `plugins_loaded`; boots once per process. A boot failure is caught, logged and kept: the plugin stays inert for the process, users who can activate plugins see a notice, and no later call boots again |
+| `Kernel::activate(bool $networkWide = false)` | register with `register_activation_hook()` |
+| `Kernel::deactivate(bool $networkWide = false)` | register with `register_deactivation_hook()` |
+| `Kernel::uninstall()` | call from `uninstall.php` |
+| `Kernel::handle()` | the plugin's entry for the current action: the admin entry on `admin_init`, the front entry on `template_redirect`; on any other action it throws `LogicException` ([Routing Surfaces](./routing-surfaces)) |
+| `Kernel::get(string $id): object` | a service read by id: a facade accessor or an id tagged `middag.host_entry` (the adapter's own entries and the ids of `hostEntries()`); any other id throws `ServiceNotFoundException` |
+| `Kernel::container()` | the plugin's container |
+| `Kernel::swap(string $id, object $instance)` | replace a facade accessor's instance for every later resolution, in this plugin only (tests) |
+| `Kernel::dispatch(object $event, ?string $eventName = null)` | dispatch an event through the plugin's event dispatcher |
+
+`container()`, `get()` and `dispatch()` throw `KernelBootException` before a boot and after a failed one. Inside `wire()`, `$this->on($hook, $callback, $priority = 10, $acceptedArgs = 1)` adds an action or filter and `$this->shortcode($tag, $callback)` a shortcode; `$this->component()` returns the plugin's `HostComponentContextInterface`.
+
+The library ids a plugin reads with `Kernel::get()` include `RestRouteRegistrar`, `RestRouteAttributeRegistrar`, `WpRestKernel`, `AdminRouteRegistrar`, `PublicRouteRegistrar`, `WpRouter`, `WpRouteAccessReport`, `SettingsPageRegistrar`, `PrivacyRegistrar`, `WpCallbackGate`, `MessengerConsole`, `ConnectionAdapterInterface` and `LoggerInterface`.
+
+### The main file
 
 ```php
-final class AcmeKernel extends Kernel
-{
-    private static ?self $kernel = null;
+use Acme\Notes\Core\Kernel;
 
-    protected static function kernel(): static
-    {
-        return self::$kernel ??= new static();
-    }
+defined('ABSPATH') || exit;
 
-    protected function buildContainer(): ContainerInterface
-    {
-        // Build and compile the plugin's container, typically through the
-        // framework ContainerFactory with a BootstrapInterface that composes
-        // WpBootstrap.
-    }
-}
+require __DIR__ . '/vendor/autoload.php';
 
-add_action('plugins_loaded', [AcmeKernel::class, 'init']);
+register_activation_hook(__FILE__, [Kernel::class, 'activate']);
+register_deactivation_hook(__FILE__, [Kernel::class, 'deactivate']);
+add_action('plugins_loaded', [Kernel::class, 'init']);
 ```
 
-- **Singleton storage lives on the subclass.** A static property on the consumer's own class is per-plugin state, because every plugin subclasses under its own namespace. The adapter's `Kernel` itself has none.
-- **`buildContainer()` replaces a static builder hook.** The consumer implements it, so the adapter never names a container factory and never parks a closure in static state.
-- **Boot timeline.** `init()` boots once (idempotent until `shutdown()`). Boot builds the container, then registers on `init` (priority 5) `HookRegistrar::register()` and `CronRegistrar::register()`, and on `rest_api_init` `RestRouteRegistrar::register()`, each only when the container binds it. Then `onBoot(ContainerInterface)` runs: everything plugin-specific (admin menu tree, shared Inertia props, route definitions, integrations) goes there. A failing boot leaves no half-booted kernel behind: the next `init()` tries again.
-- **Static entry points**, late-bound to the subclass: `init()`, `container()`, `get($id)` (for host boundaries that cannot receive dependencies: legacy hook callbacks, templates, WP-CLI glue), `swap($id, $instance)` (test or facade override), `handle()` (runs the current wp-admin request through `AdminRouteRegistrar`), `dispatch($event)`, `routing()`, `isBooted()`, `shutdown()`.
+`uninstall.php` checks `WP_UNINSTALL_PLUGIN`, loads the autoloader and calls `Kernel::uninstall()`.
+
+### Boot
+
+`init()` runs these steps in order:
+
+1. reports `wp_get_environment_type()` to the framework;
+2. compares the versions of the `middag-io` and Symfony packages in the plugin's `vendor/` with the ones the process loaded, and warns administrators about a mismatch ([One copy of the library](./#requirements-and-install));
+3. brings the plugin's schema up to date (`WpSchemaUpgrader::forPlugin()`), before any hook is added;
+4. loads the compiled container from its dump, or builds and dumps it;
+5. binds the plugin's facade slot and Model slot to the container;
+6. runs the modules (`register()`, then `boot()`), then every hook class's `register()`;
+7. adds the library's hooks: the messenger and the session;
+8. runs `wire()`.
+
+Every service is private. The container publishes only the facade accessors and the ids tagged `middag.host_entry`. A plugin injects its services; it lists in `hostEntries()` only the ids a WordPress callback must read by id. No code of the adapter looks a service up with `has()`.
+
+### Lifecycle
+
+None of the lifecycle entries reads the container.
+
+| Entry | What the adapter does on each site | Then |
+| --- | --- | --- |
+| `activate()` | brings the schema and the failure table up to date, deletes the rewrite fingerprint so the next `init` flushes the plugin's rules, restores the recurring schedule and the parked WP-Cron messages, schedules the session sweep | `onActivate()` |
+| `deactivate()` | clears the container dump, the rewrite fingerprint and `rewrite_rules`, the session sweep and the recurring schedule, and parks the pending WP-Cron messages | `onDeactivate()` |
+| `uninstall()` | removes the plugin's queued actions, events, options and failure table, and the dump directory; keeps the protected store and the schema version | `onUninstall()` |
+
+- **Multisite.** WordPress passes `$network_wide` to the activation and deactivation hooks. A network activation or deactivation runs the whole step on every site of the current network, and the uninstall on every site of every network. `onActivate()`, `onDeactivate()` and `onUninstall()` therefore run once per site, on the site switched to: never loop over the network in them. A site created while the plugin is network-active is activated, and a deleted site loses the adapter's state and the plugin's tables. A network deactivation leaves a site that activated the plugin by itself.
+- **Uninstall that needs services.** A plugin whose uninstall needs its services implements `Runtime\Contract\PluginUninstallInterface` (`uninstall(): void`) and registers its class under that interface's id in `services()` (`$builder->register(PluginUninstallInterface::class, AcmeUninstall::class)->setAutowired(true)`) and lists the id in `hostEntries()`. `Kernel::uninstall()` then boots once and runs that entry first; a failed boot or a throwing entry is logged, and the cleanup still runs.
+- **Data.** The uninstall removes only what the adapter owns. The plugin's tables, its own options, the schema version and the protected store stay unless `onUninstall()` removes them; the boilerplate purges only when the site owner opts in with a constant.
+
+## Plugin options
+
+`Runtime\WpPluginOptions` (`@api`, `final readonly`) carries the plugin's values. The constructor validates each one and throws `InvalidArgumentException`.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `$pluginFile` | required | the main plugin file; its header gives the version, its directory the base path |
+| `$componentName` | required | `^[a-z][a-z0-9_-]{0,39}$`; names the REST namespace, menu slugs, query variable, nonce actions and the hook prefix |
+| `$tablePrefix` | required | `[a-z0-9_]+`; the prefix of the plugin's tables after `$wpdb->prefix` |
+| `$schemaVersion` | `0` | the schema version of the plugin's tables; `0` means no tables |
+| `$capabilities` | empty map | the `WpCapabilityMap`; an empty map grants nothing |
+| `$cacheGroup` | component name, `-` as `_` | the object cache group of `cache.app` |
+| `$textDomain` | component name | the translator's text domain |
+| `$failureTable` | `false` | `true` when the plugin has an async transport; the table is `<tablePrefix>messenger_failures` and needs `$schemaVersion` 1 or more |
+| `$bearerTokenCheck` | `null` | `Closure(): ?int`, the user a bearer token of this request authenticated ([REST](../../../how-to/wordpress/rest-controllers#_6-accept-bearer-tokens)) |
+| `$vendorDirectory` | `<plugin>/vendor` | the plugin's own `vendor/` |
+| `$containerDirectory` | `<uploads>/middaglib-cache/<plugin-slug>` | where the compiled container is dumped |
+| `$flashBag` | `FlashBag` | the session's flash bag: `FlashBag` or `AutoExpireFlashBag` |
+| `$privateDirectory` | `<uploads>/middaglib-private/<plugin-slug>-<segment>` | the protected file store |
+| `$maxRedeliveries` | `5` | how many times a message whose run died is redelivered before it goes to the failure table; 1 to 50 |
+
+`versionOption()` returns the option that holds the schema version, `<tablePrefix>schema_version`.
+
+### The capability map
+
+`Security\WpCapabilityMap` (`@api`) maps domain keys, the names `#[Auth]` and the registrars use, to the plugin's own WordPress capabilities: `new WpCapabilityMap(array $capabilities, array $own, array $objectScoped = [])`. It is a bijection onto `$own`, the capabilities the plugin grants, and it refuses a WordPress core or WooCommerce capability. Pass `CapabilityRegistrar::declared()` as `$own`, from the same registrar that grants the capabilities on activation, so the two never drift. `$objectScoped` lists the keys whose check carries a WordPress object id.
+
+### Container dump
+
+The compiled container is dumped under the uploads directory by default, in a directory the adapter creates with deny files for Apache and IIS. On nginx, add a rule to the site's `server` block, or set `$containerDirectory` and `$privateDirectory` outside the web root:
+
+```nginx
+location ~* /wp-content/uploads/middaglib-cache/ {
+    deny all;
+    return 403;
+}
+location ~* /wp-content/uploads/middaglib-private/ {
+    deny all;
+    return 403;
+}
+```
+
+The dump key covers the plugin version, the library versions, the environment and `WP_DEBUG`, so a deploy rebuilds it. Without a usable directory, the kernel compiles in memory on every request, logs one warning and shows administrators a notice. Deactivation removes the dump files, and a site owner can delete the directory at any time.
 
 ## Component identity
 
-`Runtime/WpComponentContext` (`@api`, `final readonly`) implements the framework `HostComponentContextInterface`:
-
-```php
-$context = new WpComponentContext(
-    componentName: 'acme-plugin',
-    assetVersion: ACME_PLUGIN_VERSION,
-    basePath: plugin_dir_path(__FILE__),
-);
-```
-
-The consumer builds it once at boot and injects it through its own container. **It is never registered in the framework's process-wide `HostContext` slot**: with several plugins in one process that slot holds only the last writer's identity.
+`Runtime\WpComponentContext` (`@api`, `final readonly`) implements the framework's `HostComponentContextInterface` with `componentName()`, `assetVersion()` and `basePath()`. The kernel builds it from `WpPluginOptions` (the component name, the version of the plugin header and the plugin directory) and binds it in the plugin's container; a plugin does not build it. It is never registered in the framework's process-wide `HostContext` slot: with several plugins in one process that slot would hold only the last writer's identity.
 
 | Service | Reads | For |
-|---|---|---|
-| `Http/Routing/RestRouteRegistrar`, `RestRouteAttributeRegistrar` | `componentName()` | REST namespace `{component}/{version}` |
-| `Admin/AdminRouteRegistrar` | `componentName()` | menu slug `{component}`, submenu `{component}-{suffix}` |
-| `Http/Routing/PublicRouteRegistrar` | `componentName()` | query var `{component}_route` |
-| `Cron/CronRegistrar` | `componentName()` | `cron_schedules` keys `{component}_{interval}` |
-| `Http/Inertia/InertiaAdapter` | `componentName()`, `assetVersion()` | mount node `{component}-app`, CSRF nonce action `{component}_inertia` (shared as `csrf_token`), asset version for skew detection |
-| `Mail/EmailSender` | `basePath()` | email templates under `{basePath}/templates/emails/`, before the theme fallback |
-
-`InertiaAdapter` writes the framework's static Inertia configuration on each `render()`. That is safe because wp-admin serves one component per request; its own shared props, mount node, nonce action and asset version stay on the instance.
-
-`InertiaAdapter` adds the WordPress nonce of that action to every render as the `csrf_token` prop, unless a shared or local prop already sets `csrf_token`. Since 1.18.0 the key is `csrf_token`, the same key the framework uses; the former `csrfToken` key is gone, with no alias. The client sends the nonce back in the `X-WP-Nonce` header (or a `_wpnonce` body field), and `Http/Security/CsrfGuard` verifies it on `POST`, `PUT`, `PATCH` and `DELETE`. A missing or invalid nonce gets `403`, not `419`. The framework's `VerifyCsrfMiddleware` does not run on this pipeline.
+| --- | --- | --- |
+| `RestRouteRegistrar`, `RestRouteAttributeRegistrar` | `componentName()` | REST namespace `{component}/{version}` |
+| `AdminRouteRegistrar` | `componentName()` | menu slug `{component}`, submenu slugs `{component}-{suffix}` |
+| `PublicRouteRegistrar` | `componentName()` | query variable `{component}_route` |
+| `WpHostEventBridge` | `componentName()` | hook prefix `{component}/` |
+| `InertiaAdapter` | `componentName()`, `assetVersion()` | mount node, CSRF nonce action and asset version |
+| `EmailTemplateBuilder` | `basePath()` | email templates under `{basePath}/templates/emails/` |
+| `WpTranslator` | `componentName()` | the text domain, unless `$textDomain` is set |
 
 ## Configuration resolution
 
-`Config/WpConfigResolver` (`@api`, `final readonly`) implements `ConfigResolverInterface`.
+`Config\WpConfigResolver` (`@api`, `final readonly`) implements the framework's `ConfigResolverInterface`.
 
 - **Constructor:** `__construct(string $envPrefix = 'MIDDAGLIB_', string $optionPrefix = 'middaglib_')`.
-- **Order per key:** environment variable `{envPrefix}{KEY}` (upper-cased), then the `wp_options` row `{optionPrefix}{key}` (lower-cased), then the caller's default. Empty values count as absent.
-- **Per-entity keys:** `get($key, $entitySlug)` tries `{key}_{slug}` first, then `{key}` as the shared fallback.
+- **Order per key:** the environment variable `{envPrefix}{KEY}` (upper-cased), then the `wp_options` row `{optionPrefix}{key}` (lower-cased), then the caller's default. Empty values count as absent.
+- **Per-entity keys:** `get($key, $entitySlug, $default)` tries `{key}_{slug}` first, then `{key}`.
 - `has($key, $entitySlug)` is `get(...) !== ''`.
-- Environment variables can come from `putenv()` in `wp-config.php`, a `.env` loader, container `ENV` or the web server (`SetEnv`).
+- Environment variables can come from `putenv()` in `wp-config.php`, a `.env` loader, the container's environment or the web server (`SetEnv`).
 
-`Runtime/WpBootstrap` registers `WpConfigResolver` with no arguments, as the library's generic baseline. A consumer registers its own prefixes in its composition root before compiling:
+The adapter binds `WpConfigResolver` with its neutral prefixes. A plugin binds its own in `services()`:
 
 ```php
-$builder->register(ConfigResolverInterface::class, WpConfigResolver::class)
-    ->setArgument('$envPrefix', 'ACME_')
-    ->setArgument('$optionPrefix', 'acme_')
-    ->setPublic(true);
+protected static function services(ContainerBuilder $builder): void
+{
+    $builder->register(ConfigResolverInterface::class, WpConfigResolver::class)
+        ->setArguments(['ACME_', 'acme_']);
+}
 ```
 
 ## Neutral defaults
 
-A default in the adapter must not name a product: a third-party consumer that configures nothing must not inherit another vendor's names, and two unconfigured consumers should collide only on a marker that says "came from this library, not configured".
+A default in the adapter names no plugin: a plugin that configures nothing does not inherit another vendor's names, and two unconfigured plugins collide only on a marker that says "came from this library, not configured". `middaglib` is that marker.
 
-| Default | Value | Override |
-|---|---|---|
-| Config prefixes (`WpConfigResolver`) | `MIDDAGLIB_` / `middaglib_` | constructor |
-| Routing namespaces, menu slugs, query var, cron keys, nonce action, mount node | derived from `componentName()` | `WpComponentContext` |
-| Action Scheduler group (`ActionSchedulerDriver`, `JobScheduler::make()`) | empty | constructor / `make($group)` |
-| Schema version option (`Persistence/VersionTracker`) | none: the option name is required | constructor |
-| Text domain when no component is given (`WpTranslator`) | `middaglib` | constructor (`$defaultDomain`) |
-| Host event hook prefix (`WpHostEventBridge`) | `middaglib/` | constructor (`$hookPrefix`) |
-| Hookfile filter and file name (`WpHookfileLoader`) | `middaglib_hookfiles` / `middaglib_hooks.php` | constructor (`$filterName`, `$hookfileName`) |
-| Object Cache group prefix (`Support/CacheSupportPsr16`) | `middaglib_` | constructor (`$groupPrefix`) |
-| Diagnostics filter (`Diagnostics/DiagnosticsRegistry`) | `middaglib_diagnostics` | constructor (`$filterName`) |
-| WP-CLI command root (`Diagnostics/DoctorCommandRegistrar`) | `middaglib` (`wp middaglib doctor`) | constructor |
+| Class | Default | Set it with |
+| --- | --- | --- |
+| `WpConfigResolver` | `MIDDAGLIB_` / `middaglib_` | its constructor, in `services()` |
+| `WpHookfileLoader` | filter `middaglib_hookfiles`, file `middaglib_hooks.php` | `$filterName` and `$hookfileName` (by name: `$hookfileName` comes after other arguments), in `services()` |
+| `WpHostEventBridge` | `middaglib/` as a class default; the kernel binds `{component}/` | the component name |
+| `WpTranslator` | the component name | `WpPluginOptions::$textDomain` |
+| `WpObjectCacheAdapter` (`cache.app`) | the component name, `-` as `_` | `WpPluginOptions::$cacheGroup` |
+| `DiagnosticsRegistry` | filter `middaglib_diagnostics` | its constructor ([Boot diagnostics](../../../how-to/wordpress/diagnostics)) |
+| `DoctorCommandRegistrar` | WP-CLI root `middaglib` (`wp middaglib doctor`) | its constructor |
+| Container dump and protected store | `middaglib-cache/` and `middaglib-private/` under uploads | `WpPluginOptions::$containerDirectory` and `$privateDirectory` |
 
-`middaglib` is the library marker, not a product name. Each product, MIDDAG's included, passes its own values in its composition root.
+Every plugin, MIDDAG's own included, passes its own values.
 
-## No mutable static state
+## Process state
 
-`tests/Architecture/NoStaticMutableStateTest.php` fails the build if any class, trait or enum under `src/` declares a static property. PHP has no readonly static, so any static property is process-wide state shared by every plugin in the request. Constants and static methods are allowed, which is why the `*Support` seams and the kernel's static entry points are fine. Per-request state is an injected instance dependency.
+The adapter's process state is a closed list of static properties of `WpKernel`: the instance map keyed by the plugin kernel class and the records of the serving plugin of the request. No other class of `src/` declares a static property, so per-plugin state lives on instances each plugin builds in its own container. What two plugins on one site share is the library classes themselves, the first copy loaded, and WordPress's `wp_rest` nonce.

@@ -4,32 +4,45 @@ title: 'wordpress adapter — Hooks'
 
 # Register WordPress hooks and host events
 
-**Goal:** keep your `add_action()` and `add_filter()` calls in small hook classes that the adapter discovers and registers, and publish your plugin's own events as WordPress actions under a prefix you choose.
+**Goal:** keep your `add_action()` and `add_filter()` calls in small hook classes that the kernel finds and registers, add the plugin's entry hooks in the kernel, and publish your plugin's events as WordPress actions other plugins and themes can hear.
 
 **Prerequisites:**
 
-- A plugin with a kernel and a container ([Getting started](../../tutorials/wordpress/getting-started)).
-- A Composer PSR-4 autoload entry for the namespace of your hook classes.
-- The constants `ACME_NOTES_FILE`, `ACME_NOTES_DIR` and `ACME_NOTES_VERSION`, defined in the main plugin file as in [Boot diagnostics](./diagnostics#_1-declare-the-probe-in-the-main-plugin-file).
+- A plugin with a kernel ([Getting started](../../tutorials/wordpress/getting-started)). This guide calls it **Acme Notes**, component `acme-notes`, kernel `Acme\Notes\Core\Kernel`.
+
+Three places hold WordPress hooks, each for one job:
+
+| Where | For |
+| --- | --- |
+| a hook class (`HookRegisterInterface`) | the plugin's WordPress integration: filters and actions whose callbacks use the plugin's services |
+| `wire()` in the kernel, through `$this->on()` | the entry hooks: REST, admin and front routes, WP-CLI commands, assets |
+| `HostEventBridgeInterface` | the plugin's own events, published as WordPress actions |
 
 ## 1. Write a hook class
 
-A hook class implements `Hook\Contract\HookInterface`. Its `register()` method adds the WordPress hooks it owns:
+A hook class implements the framework's `HookRegisterInterface`. Its `register()` adds the WordPress hooks it owns. Its constructor takes the services it needs:
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace Acme\Notes\Hooks;
+namespace Acme\Notes\WordPress\Hook;
 
-use Middag\WordPress\Hook\Contract\HookInterface;
+use Acme\Notes\Domain\NoteService;
+use Middag\Framework\Kernel\Contract\HookManagerInterface;
+use Middag\Framework\Kernel\Contract\HookRegisterInterface;
 
-final class BodyClassHook implements HookInterface
+final readonly class NoteHooks implements HookRegisterInterface
 {
-    public function register(): void
+    public function __construct(
+        private NoteService $notes,
+    ) {}
+
+    public function register(HookManagerInterface $hooks): void
     {
-        add_filter('body_class', [$this, 'addClass']);
+        add_filter('body_class', [$this, 'bodyClass']);
+        add_filter('acme-notes/open_count', [$this, 'openCount']);
     }
 
     /**
@@ -37,101 +50,119 @@ final class BodyClassHook implements HookInterface
      *
      * @return list<string>
      */
-    public function addClass(array $classes): array
+    public function bodyClass(array $classes): array
     {
         $classes[] = 'acme-notes';
 
         return $classes;
     }
+
+    public function openCount(mixed $value = 0): int
+    {
+        return \count($this->notes->open());
+    }
 }
 ```
 
-A hook class can take constructor dependencies. Then it must be a service in your container, so the registrar gets it from there:
+You register nothing by hand. Discovery makes every class under your module directories a service, and the kernel calls `register()` on every class that implements `HookRegisterInterface`, once per boot, after the modules boot and before `wire()`.
+
+- The boot runs on `plugins_loaded`, so a hook class can add callbacks to `init`, `admin_init`, `the_content` and every later action. A callback on `plugins_loaded` itself or on an earlier action is too late; add it in the main plugin file.
+- `$hooks` is the plugin's framework hook manager, the string-hook registry behind its hook facade. It is not WordPress: add WordPress hooks with `add_action()` and `add_filter()`.
+- A hook class that a module lists stays off with the module. See [Module Layout](../../reference/module-layout-convention).
+
+## 2. Add the entry hooks in the kernel
+
+The kernel's `wire()` runs once after a good boot. Add the hooks that connect WordPress to the plugin's entries there, through `$this->on($hook, $callback, $priority = 10, $acceptedArgs = 1)` and `$this->shortcode($tag, $callback)`:
+
+```php
+protected function wire(): void
+{
+    $this->on('rest_api_init', static function (): void {
+        $rest = static::get(RestRouteRegistrar::class);
+        $rest->addController(NoteController::class);
+        $rest->register();
+    });
+
+    $this->on('admin_init', static fn () => static::handle());
+}
+```
+
+Hooks added through `on()` are removed again when the boot fails, so a broken plugin leaves no callback behind. A callback in `wire()` reads services with `static::get()`: the adapter's registrars, and the ids you list in `hostEntries()`. A hook class gets its services by injection instead.
+
+## 3. Publish your plugin's events
+
+The adapter binds the framework's `HostEventBridgeInterface` to `WpHostEventBridge`, which turns each event into a native WordPress action under the hook prefix `{component}/`. Inject it:
+
+```php
+use Middag\Framework\Kernel\Contract\HostEventBridgeInterface;
+
+final readonly class NotePublisher
+{
+    public function __construct(
+        private HostEventBridgeInterface $events,
+    ) {}
+
+    public function published(int $noteId): void
+    {
+        // do_action('acme-notes/note.published', $noteId)
+        $this->events->dispatch('note.published', [$noteId]);
+    }
+}
+```
+
+Another plugin or a theme listens with plain WordPress code:
+
+```php
+add_action('acme-notes/note.published', static function (int $noteId): void {
+    // ...
+});
+```
+
+- `dispatch($event, $payload)` passes each element of the payload as a separate action argument, in order. The keys of an associative payload are dropped.
+- `listen($event, $listener, $priority = 10)` adds a WordPress action that receives every argument.
+- An action cannot stop propagation or return a value to the dispatcher. For a value, apply a filter yourself.
+- Two plugins have two prefixes, so they never hear each other's events.
+
+## 4. React to events inside the plugin
+
+For events that stay inside the plugin, use the plugin's Symfony event dispatcher. A listener is a service with `#[AsEventListener]`:
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace Acme\Notes\Hooks;
+namespace Acme\Notes\WordPress\Listener;
 
-use Middag\Framework\Kernel\Contract\HostEventBridgeInterface;
-use Middag\WordPress\Hook\Contract\HookInterface;
-use WP_Post;
+use Acme\Notes\Domain\Event\NoteCreated;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
-final class NoteOnPublishHook implements HookInterface
+final readonly class AnnounceNoteCreated
 {
-    public function __construct(
-        private readonly HostEventBridgeInterface $events,
-    ) {}
-
-    public function register(): void
+    #[AsEventListener]
+    public function __invoke(NoteCreated $event): void
     {
-        add_action('transition_post_status', [$this, 'onTransition'], 10, 3);
-    }
-
-    public function onTransition(string $newStatus, string $oldStatus, WP_Post $post): void
-    {
-        if ($newStatus === 'publish' && $oldStatus !== 'publish' && $post->post_type === 'acme_note') {
-            // Fires the WordPress action "acme_notes/note.published" with $post->ID.
-            $this->events->dispatch('note.published', [$post->ID]);
-        }
+        do_action('acme-notes/note_created', $event->noteId);
     }
 }
 ```
 
-## 2. Let the registrar discover your hooks
+Dispatch with an injected `Psr\EventDispatcher\EventDispatcherInterface`, or with `Kernel::dispatch($event)` from code outside the container. Keep event classes out of discovery: they are data, not services (exclude `**/Event` in `moduleDirectories()`).
 
-`HookRegistrar` scans one or more directories, finds every class that implements `HookInterface`, and calls `register()` on each. Register it, the event bridge and every hook that has constructor arguments in `buildContainer()`:
+## 5. Gate a callback that returns domain data
 
-```php
-use Acme\Notes\Hooks\NoteOnPublishHook;
-use Middag\Framework\Kernel\Contract\HostEventBridgeInterface;
-use Middag\WordPress\Bus\WpHostEventBridge;
-use Middag\WordPress\Hook\HookRegistrar;
-use Symfony\Component\DependencyInjection\Reference;
-
-$builder->register(HostEventBridgeInterface::class, WpHostEventBridge::class)
-    ->setArguments(['acme_notes/'])
-    ->setPublic(true);
-$builder->register(NoteOnPublishHook::class)->setAutowired(true)->setPublic(true);
-$builder->register(HookRegistrar::class)
-    ->setArguments([new Reference('service_container'), ['Acme\\Notes\\Hooks\\' => ACME_NOTES_DIR . 'src/Hooks']])
-    ->setPublic(true);
-```
-
-The second argument maps a namespace to the directory that holds it. A file `src/Hooks/BodyClassHook.php` becomes the class `Acme\Notes\Hooks\BodyClassHook`; subdirectories add namespace segments.
-
-You do not call `register()` yourself. When the container has `HookRegistrar`, the kernel calls its `register()` on WordPress `init` at priority 5. A hook class without constructor arguments, such as `BodyClassHook`, does not need a container entry: the registrar creates it with `new`.
-
-## 3. Publish and listen to your plugin's events
-
-`WpHostEventBridge` implements the framework's `HostEventBridgeInterface` with native WordPress actions. The prefix you pass names the action:
-
-```php
-// Fire: do_action('acme_notes/note.published', 42)
-$events->dispatch('note.published', [42]);
-
-// Listen: add_action('acme_notes/note.published', $listener, 20)
-$events->listen('note.published', static function (int $noteId): void {
-    // ...
-}, 20);
-```
-
-- `dispatch()` passes each element of the payload as a separate action argument, in order. The keys of an associative payload are ignored.
-- `listen()` accepts every argument the action fires with; you do not pass an argument count.
-- Other plugins and themes can listen with plain `add_action('acme_notes/note.published', ...)`. Name the prefix after your plugin, because two plugins that keep the neutral default `middaglib/` share every event name.
+A shortcode, an `admin_post_*` or `wp_ajax_*` handler, or a filter that returns the plugin's data runs outside the kernel, so no route protects it. Name a domain action that carries `#[Auth]` and ask `WpCallbackGate`, as shown in [Callbacks outside the kernel](../../reference/adapters/wordpress/routing-surfaces#callbacks-outside-the-kernel).
 
 ## What can go wrong
 
-- **No hook runs, and there is no error.** Check that the directory of the pair is the one that holds the hook classes and that each class is loadable through your autoloader. A trailing `/` on the directory and a missing trailing `\\` on the namespace are normalised.
-- **`HookRegistrar requires at least one namespace => directory pair.`** or **`... received a non-existing directory ...`.** The constructor validates the map. The second error names the namespace and the path it could not find.
-- **`HookRegistrar received a namespace containing a forward slash`.** Write the namespace with backslashes (`'Acme\\Notes\\Hooks\\'`), not slashes.
-- **`... requires constructor arguments but is not registered in the container.`** A discovered hook has a constructor with required arguments and is not a container service. Register it as a public service, as in step 2.
-- **Your callback never fires.** The registrar runs on `init` at priority 5. A hook class that adds a callback to an action that already fired, such as `plugins_loaded` or `init` at a priority before 5, is too late. Hook those from your main plugin file or your kernel's `onBoot()` instead.
+- **A hook class never runs.** It is outside the module directories, excluded from discovery, or listed by a module that is off. Check `moduleDirectories()`.
+- **The plugin is inert after you add a hook class.** The container cannot build it: a constructor argument has no service. The PHP error log names the class.
+- **A callback never fires.** It was added to an action that already ran. Hook classes and `wire()` run during `plugins_loaded`.
+- **`The service "..." cannot be read through Kernel::get()`.** A callback in `wire()` reads one of your services by id. Inject it into a hook class instead, or list the id in `hostEntries()`.
+- **Another plugin does not hear your event.** It listens under the wrong prefix. The prefix is your component name and a slash: `acme-notes/`.
 
 ## Reference
 
 - [Bridges are native first](../../reference/adapters/wordpress/#bridges-are-native-first): the event bridge and the hookfile loader.
-- [Configuration & Identity](../../reference/adapters/wordpress/configuration#the-consumer-kernel): when the kernel calls the registrar.
+- [Configuration & Identity](../../reference/adapters/wordpress/configuration#boot): when the kernel registers hook classes and runs `wire()`.
 - [Hooks — Public Surface & Naming](../../reference/hooks-public-surface): the framework's hook model.
