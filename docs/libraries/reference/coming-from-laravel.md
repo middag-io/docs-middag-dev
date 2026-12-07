@@ -8,7 +8,20 @@ How the concepts a Laravel developer knows map to each library. Each library fil
 
 ## ui
 
-`middag-io/ui`: pending — filled by the ui docs batch.
+`middag-io/ui` has no Laravel API: it describes pages as JSON and never renders, routes or validates. A Laravel developer who knows Inertia will recognise most of the wire, because the first-party client, `@middag-io/react`, reads it over Inertia. The client choice is [UI-003](https://github.com/middag-io/middag-php-ui/blob/main/docs/decisions/UI-003-first-party-client-stack.md); the contracts do not assume it.
+
+| Laravel and Inertia | In `middag-io/ui` | What differs |
+| ------------------- | ----------------- | ------------ |
+| `Inertia::render('Page', $props)` | A `PageContract`, built by `PageBuilder` or `CrudBuilder`, is the page prop the renderer sends. | `ui` only builds the value object; the Inertia response is `middag-io/framework`'s renderer or a host adapter's. The page is a typed contract (meta, regions, blocks), published as JSON Schema, not free-form props. |
+| Shared data (`HandleInertiaRequests::share()`) | `SharedProps`: `auth`, `theme`, `flash`, `errors`, `csrfToken`, `locale`, `scope`, `navigation`. | The typed slots are strict and published in `schema/shared-props.json`; the root stays open for a host's or a product's own keys. |
+| `$errors` and error bags | `FormErrors`, and `FormErrorBags` when the request carried `X-Inertia-Error-Bag`. | A field error may be a string or a `FieldMessage` with a translation key; `_` holds form-level errors. `ui` validates nothing: the server fills the map. |
+| Session flash | `FlashMessages`: a non-empty list of strings per level (`success`, `error`, `info`, `warning`). | The text is data: `ui` neither escapes nor interprets it, and drops a non-string value instead of casting it. |
+| `__('key', ['count' => 3])` | `Translatable`: `{key, domain, params?}`. | `params` are keyed by the bare name (`count`), not `:count`; `ui` resolves no translation. |
+| Deferred props (`Inertia::defer()`) | The `deferred` flag of a block, or `meta.lazyProp` with `meta.whenVisible`. | They are renderer-neutral loading hints on a block; a client that does not support one renders the block as usual. |
+
+**Escaping.** Blade escapes output by default; `ui` escapes nothing. Escaping on screen belongs to the client and the host templates, and `markdown_panel` content is trusted HTML. See [Security](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#security).
+
+**Static points.** `ui` has no static mutable state: the builders' static factories return new instances, and the value objects are immutable.
 
 ## framework
 

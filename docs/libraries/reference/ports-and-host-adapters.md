@@ -8,7 +8,19 @@ Which ports each library defines or implements, and how a host adapter binds the
 
 ## ui
 
-`middag-io/ui`: pending — filled by the ui docs batch.
+`middag-io/ui` defines no framework port and implements none: it is the foundation layer, with no dependency but PHP, and it imports nothing from the rest of the stack. It defines a few contracts that it does not implement, and the framework, a host adapter or a product implements them. These are the cross-package seams; the normative list is [The cross-package seams](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#the-cross-package-seams).
+
+| Contract (under `Middag\Ui`) | Implemented by | Role |
+| ----------------------------- | -------------- | ---- |
+| `Form\Contract\FormRendererInterface` | `middag-io/framework` (the Inertia renderer) and the host adapters | Turns a `Form` contract into transport output for one `RenderTarget`. |
+| `Form\Contract\FormInterface` | The form classes of the framework and adapter layers, and of products | The form lifecycle: schema, hydration, validation, submission. `ui` ships no implementation. |
+| `Form\Contract\FieldInterface` | The field classes of the framework and adapter layers | A field of a form schema. `ui` ships no implementation. |
+| `Navigation\Contract\NavigationRegistryInterface` | The host adapter | Registers the navigation tree, filters it by capability and resolves the active node. `ui` ships only the tree value objects. |
+| `Action\Contract\ActionInterface` | Any consumer, for example a host-specific action that wraps `Action` | The marker for an action; an implementation must serialize to a valid wire payload. |
+
+`PageInterface` is a marker: a page class implements it by extending `AbstractPage`, and how a host finds, registers or routes page classes is up to the host. The other interfaces under `Contract/` are implemented by value objects of the package (`PageBuilderInterface`, `BlockDescriptorInterface`, `CrudBuilderInterface`, `RegionBuilderInterface`) and are not extension points.
+
+**Promise.** `NavigationRegistryInterface` and the builder interfaces follow the rule of [Builders are a call surface](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#builders-are-a-call-surface): a MINOR may add a method or an optional parameter, so an implementation keeps up. A host value travels as an opaque, host-neutral field that the adapter maps: a pending upload is `FileValue::$uploadToken`, and a `capability` is a token that `ui` never resolves.
 
 ## framework
 

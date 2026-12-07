@@ -8,7 +8,9 @@ What each host adapter supports, in a form that can be compared across hosts. Ea
 
 ## ui
 
-`middag-io/ui`: pending — filled by the ui docs batch.
+`middag-io/ui` is not a host adapter, so it has no capabilities of its own and answers none of the framework's questions. It knows no host and no transport: a host shows up only as the opaque values the contract carries, such as a `capability` token or a `FileValue::$uploadToken`, which the adapter maps.
+
+What differs between hosts on the ui side is which blocks, layouts and shells a client renders, and that is the client registry's job, not a capability of the contract. The optional parts of the PHP contract are listed in [Page composition contract](/framework/reference/ui/composition-levels-and-capabilities#optional-capabilities-in-the-php-contract), and the keys the first-party client does not render yet are in the [wire contract](/framework/reference/ui/wire-contract).
 
 ## framework
 
