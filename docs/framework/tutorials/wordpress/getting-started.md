@@ -382,12 +382,14 @@ The response now carries `"greeting": "Hi there"`. An environment variable `ACME
 Call the protected route without logging in:
 
 ```bash
-curl -s https://example.test/wp-json/acme-hello/v1/me
+curl -s -o /dev/null -w '%{http_code}\n' https://example.test/wp-json/acme-hello/v1/me
 ```
 
-```json
-{ "code": "unauthorized", "message": "Unauthorized", "data": { "status": 401, "error": "unauthorized" } }
+```text
+401
 ```
+
+The body is WordPress's REST error with the code `unauthorized`.
 
 A logged-in user without `acme_hello_read` gets `403 forbidden`. An administrator who calls `/me` from the browser gets `{"id": 1, "login": "admin"}`; a browser write would also need the REST nonce ([Call a route from the browser](../../how-to/wordpress/rest-controllers#_5-call-a-route-from-the-browser)).
 
