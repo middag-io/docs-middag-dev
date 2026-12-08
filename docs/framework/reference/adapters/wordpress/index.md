@@ -59,7 +59,7 @@ The platform rules behind these values are in [Platform](/libraries/reference/pl
 Guides that put this reference to work:
 
 - [Getting started with the WordPress adapter](../../../tutorials/wordpress/getting-started): a first plugin with its kernel, the config resolver and a REST controller.
-- How-to: [REST controllers and routes](../../../how-to/wordpress/rest-controllers), [Persistence](../../../how-to/wordpress/persistence), [Repositories](../../../how-to/wordpress/repositories), [Hooks](../../../how-to/wordpress/hooks), [Queue work and run recurring commands](../../../how-to/wordpress/cron), [Mail](../../../how-to/wordpress/mail), [Definitions and settings](../../../how-to/wordpress/settings) and [Boot diagnostics](../../../how-to/wordpress/diagnostics).
+- How-to: [REST controllers and routes](../../../how-to/wordpress/rest-controllers), [Persistence](../../../how-to/wordpress/persistence), [Repositories](../../../how-to/wordpress/repositories), [Hooks](../../../how-to/wordpress/hooks), [Queue work and run recurring commands](../../../how-to/wordpress/queue), [Mail](../../../how-to/wordpress/mail), [Definitions and settings](../../../how-to/wordpress/settings) and [Boot diagnostics](../../../how-to/wordpress/diagnostics).
 - The [WordPress plugin boilerplate](https://github.com/middag-io/wp-plugin-middag-boilerplate) is a complete plugin on the adapter; start from it with `git clone`.
 
 ## What the adapter is
@@ -116,7 +116,7 @@ The bus is Symfony Messenger. A plugin declares its transports in `messengerOpti
 - `MessengerCommandRegistrar` adds `wp <root> failed show|retry|remove` and `wp <root> recurring run <command>`.
 - Delivery is at least once: keep handlers idempotent.
 
-The plugin's own work, one-off or recurring, runs as commands on the bus. The how-to is [Queue work and run recurring commands](../../../how-to/wordpress/cron).
+The plugin's own work, one-off or recurring, runs as commands on the bus. The how-to is [Queue work and run recurring commands](../../../how-to/wordpress/queue).
 
 ## WooCommerce
 

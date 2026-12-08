@@ -70,7 +70,7 @@ add_action('plugins_loaded', [Kernel::class, 'init']);
 ```
 
 - **The filter name** (`acme_diagnostics`) is where probes meet. Every plugin that uses the same filter name appears in one report, although each boots its own kernel. Do not keep the neutral default `middaglib_diagnostics`.
-- **The command root** (`acme`) gives the command `wp acme doctor`. It is lowercase letters, digits and dashes. It can be the root of your queue commands too ([Queue work](./cron#_5-add-the-operator-commands)).
+- **The command root** (`acme`) gives the command `wp acme doctor`. It is lowercase letters, digits and dashes. It can be the root of your queue commands too ([Queue work](./queue#_5-add-the-operator-commands)).
 - **`register()`** does nothing outside WP-CLI, so this code is safe on web requests.
 - **A `CallbackCheck`** passes when the closure returns `true`, fails with the default message on `false` or with the returned string, or returns a `CheckResult` for a warning.
 - **`autoloaderPath`** is the `autoload.php` your file required. Pass it when your bootstrap chooses between autoloaders; the `autoload` check reports it.

@@ -22,7 +22,7 @@ Several WordPress plugins built on the adapter run in one PHP process and one re
 | `facadeBase(): string` | yes | the plugin's abstract facade base, an `AbstractFacade` subclass whose `facadeSlot()` returns its own class |
 | `hookFacade(): string` | yes | a `HookFacade` subclass whose `facadeSlot()` returns the facade base |
 | `modelBase(): string` | yes | an abstract `Model` subclass that uses `OwnsModelSlot`; every model of the plugin extends it |
-| `messengerOptions(): MessengerOptions` | yes | the bus transports and routing; `new MessengerOptions()` for none ([Queue work](../../../how-to/wordpress/cron)) |
+| `messengerOptions(): MessengerOptions` | yes | the bus transports and routing; `new MessengerOptions()` for none ([Queue work](../../../how-to/wordpress/queue)) |
 | `moduleDirectories(): array` | yes | rows `[root, namespace]` for the framework's `ServiceDiscovery`, with the optional keys `exclude` (globs, `ServiceDiscovery::DEFAULT_EXCLUDE` when absent) and `sourceDirectory` (`src` when absent) |
 | `wire(): void` | yes | the plugin's entry hooks, added with `$this->on()` and `$this->shortcode()` |
 | `schemaClasses(): array` | no | the classes that carry the schema attributes of the plugin's tables ([Persistence](../../../how-to/wordpress/persistence)) |

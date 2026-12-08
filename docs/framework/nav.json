@@ -368,7 +368,7 @@
             "how-to/wordpress/persistence",
             "how-to/wordpress/repositories",
             "how-to/wordpress/hooks",
-            "how-to/wordpress/cron",
+            "how-to/wordpress/queue",
             "how-to/wordpress/mail",
             "how-to/wordpress/settings",
             "how-to/wordpress/diagnostics"
@@ -395,7 +395,7 @@
               "label": "How-to: Hooks"
             },
             {
-              "file": "how-to/wordpress/cron",
+              "file": "how-to/wordpress/queue",
               "label": "How-to: Queue & Recurring Commands"
             },
             {

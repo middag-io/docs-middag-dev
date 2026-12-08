@@ -16,7 +16,7 @@ Task-oriented guides for a specific goal.
 - [Store data with the `$wpdb` connection adapter](./wordpress/persistence)
 - [Read posts, users and metadata through repositories](./wordpress/repositories)
 - [Register WordPress hooks and host events](./wordpress/hooks)
-- [Schedule recurring events and background jobs](./wordpress/cron)
+- [Queue work and run recurring commands](./wordpress/queue)
 - [Send email through `wp_mail`](./wordpress/mail)
 - [Register definitions and read options](./wordpress/settings)
 - [Check that your plugin booted with `wp <root> doctor`](./wordpress/diagnostics)

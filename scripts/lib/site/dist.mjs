@@ -16,6 +16,12 @@ import { join, posix } from 'node:path'
  */
 export const REDIRECTS = Object.freeze([
   { from: '/sitemap.xml', to: '/sitemap-index.xml', status: 301 },
+  // The WordPress queue how-to moved from cron/ to queue/ before 2.0.0.
+  {
+    from: '/framework/how-to/wordpress/cron',
+    to: '/framework/how-to/wordpress/queue/',
+    status: 301,
+  },
 ])
 
 /** Files that must never be published (navigation data, channel manifests). */

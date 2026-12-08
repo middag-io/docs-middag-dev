@@ -224,7 +224,7 @@ What each part does:
 
 - **`plugin()`** returns the plugin's identity as a `WpPluginOptions`: the main file (its header gives the version), the component name (the REST namespace `acme-hello/v1`, the menu slugs, the text domain), the prefix of the plugin's tables and the **capability map**. The map turns each domain key your code names into a WordPress capability of your own; its second argument is the list of capabilities the plugin grants, taken from the same `CapabilityRegistrar`, so the two cannot drift.
 - **`facadeBase()`, `hookFacade()` and `modelBase()`** name the classes of step 2.
-- **`messengerOptions()`** declares the plugin's queues. This plugin has none yet; [Queue work and run recurring commands](../../how-to/wordpress/cron) adds one.
+- **`messengerOptions()`** declares the plugin's queues. This plugin has none yet; [Queue work and run recurring commands](../../how-to/wordpress/queue) adds one.
 - **`moduleDirectories()`** tells the framework's `ServiceDiscovery` where your classes are. Every class under `src/` becomes a service, except `Core/`, the composition root.
 - **`services()`** holds the definitions you write by hand. They win over discovery and over the adapter's defaults. Here it gives the config resolver your own prefixes: the adapter's defaults are the neutral `MIDDAGLIB_` and `middaglib_` ([Neutral defaults](../../reference/adapters/wordpress/configuration#neutral-defaults)).
 - **`onActivate()` and `onDeactivate()`** run on activation and deactivation, without a container. They grant and revoke the capability.
@@ -406,5 +406,5 @@ A logged-in user without `acme_hello_read` gets `403 forbidden`. An administrato
 
 - [REST controllers and routes](../../how-to/wordpress/rest-controllers): attribute routes, request payloads, nonces and bearer tokens.
 - [Persistence](../../how-to/wordpress/persistence) and [Repositories](../../how-to/wordpress/repositories): custom tables, posts, users and metadata.
-- [Hooks](../../how-to/wordpress/hooks), [Queue work and run recurring commands](../../how-to/wordpress/cron), [Mail](../../how-to/wordpress/mail), [Definitions and settings](../../how-to/wordpress/settings) and [Boot diagnostics](../../how-to/wordpress/diagnostics).
+- [Hooks](../../how-to/wordpress/hooks), [Queue work and run recurring commands](../../how-to/wordpress/queue), [Mail](../../how-to/wordpress/mail), [Definitions and settings](../../how-to/wordpress/settings) and [Boot diagnostics](../../how-to/wordpress/diagnostics).
 - [Configuration & Identity](../../reference/adapters/wordpress/configuration): the kernel's slots, the boot and lifecycle, and the neutral defaults.

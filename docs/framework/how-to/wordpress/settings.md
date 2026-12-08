@@ -38,7 +38,7 @@ protected function wire(): void
 - `ShortcodeDefinition($tag, $render)` registers the shortcode. Its output goes through `wp_kses_post()` before WordPress puts it on the page, unless the handler carries the framework's `#[TrustedOutput]` attribute and escapes its own output. A shortcode that returns the plugin's data checks access first, with `WpCallbackGate::isGranted()` ([Callbacks outside the kernel](../../reference/adapters/wordpress/routing-surfaces#callbacks-outside-the-kernel)).
 - A new post type changes the rewrite rules. Delete `rewrite_rules` in `onActivate()` so WordPress rebuilds them on the next request.
 
-Recurring work does not need a schedule of its own: run it as a recurring command ([Queue work and run recurring commands](./cron#_4-run-a-command-on-a-schedule)).
+Recurring work does not need a schedule of its own: run it as a recurring command ([Queue work and run recurring commands](./queue#_4-run-a-command-on-a-schedule)).
 
 ## 2. Read option values
 
