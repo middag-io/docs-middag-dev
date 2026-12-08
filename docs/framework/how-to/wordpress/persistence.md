@@ -72,6 +72,25 @@ It renders each table in the form `dbDelta()` parses, takes a lock so two reques
 
 To change the schema, edit the attributes and raise `schemaVersion`. The upgrade is additive: a new table, column or index is applied. Before anything is applied, every existing table is compared with its declaration: a change of an existing column's type or default throws `MiddagPersistenceException` naming the column, even when nothing is added beside it, and the stored version stays where it was, so the next request fails the same way. Deactivation keeps the tables, and so does uninstall: remove them in `onUninstall()` if the plugin keeps no data ([Lifecycle](../../reference/adapters/wordpress/configuration#lifecycle)).
 
+A type or default change of an existing column is your own step. Override the kernel's `beforeSchemaUpgrade()`: it runs inside the upgrade's lock when the stored version is behind, before the adapter compares the tables, and never on the first install. Write the `ALTER` for each version you raise:
+
+```php
+use Middag\WordPress\Database\WpdbConnectionAdapter;
+
+protected static function beforeSchemaUpgrade(int $fromVersion, int $toVersion, WpdbConnectionAdapter $connection): void
+{
+    if ($fromVersion < 3) {
+        // Version 3 declares `title` as VARCHAR(255).
+        $connection->execute(sprintf(
+            "ALTER TABLE `%s` MODIFY `title` VARCHAR(255) NOT NULL DEFAULT ''",
+            $connection->dialect()->table('note'),
+        ));
+    }
+}
+```
+
+When the step throws, the version stays and the next request runs it again with the same `$fromVersion`, so keep each branch idempotent. A default is compared by value for the column's type, so `0` and `0.00` on a `DECIMAL` are not a change. A change of `NULL` or `NOT NULL` alone is neither refused nor applied: write it in the same step.
+
 ## 3. Read and write rows
 
 Inject the connection. `dialect()->table()` turns a logical name into the physical one:
@@ -238,7 +257,7 @@ The model's `$table` is the logical name; the query builder resolves the physica
 ## What can go wrong
 
 - **The table is not created.** `schemaVersion` is `0`, or the class is not in `schemaClasses()`. Raise the version and reload: the boot applies it.
-- **`MiddagPersistenceException` about a changed type or default.** The upgrade never alters an existing column, and the plugin fails to boot until the declaration and the table agree. Revert the attribute, add a new column instead, or run the change yourself in an upgrade step of your own.
+- **`MiddagPersistenceException` about a changed type or default.** The upgrade never alters an existing column, and the plugin fails to boot until the declaration and the table agree. Apply the change in the kernel's `beforeSchemaUpgrade()` ([step 2](#_2-let-the-adapter-create-and-upgrade-it)), revert the attribute, or add a new column instead.
 - **`update() ... requires an "id" element`.** `update()` keys on a column named `id`. WordPress core tables use `ID`: write to them through the WordPress APIs or the [repositories](./repositories).
 - **A `LIKE` query matches too much.** A `%` or `_` in the user's term is a wildcard. Escape the term with `$wpdb->esc_like()` and pass the pattern as a parameter (`'%' . $wpdb->esc_like($term) . '%'`).
 - **A table name is refused.** A logical name is a bare identifier, and the physical name is at most 64 characters.

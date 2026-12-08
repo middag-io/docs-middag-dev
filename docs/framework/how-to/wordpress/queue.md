@@ -187,9 +187,9 @@ final readonly class SendDigest implements CommandInterface
   require_once __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php';
   ```
 
-- Anything else fails the boot, and the PHP error log names the command and the field (`#[RecurringCommand] on "...", field "...": ...`). The refusals are:
+- A cron expression or a calendar frequency on a site without Action Scheduler fails the boot with its own message, which names the command and both ways to get Action Scheduler: `Acme\Notes\Domain\Command\SendDigest needs Action Scheduler: install and activate the Action Scheduler plugin (or WooCommerce, which ships it) on the site, or require woocommerce/action-scheduler in the plugin and include its action-scheduler.php from the plugin main file before plugins_loaded.`
+- Anything else WordPress cannot run fails the boot too, and the PHP error log names the command and the field (`#[RecurringCommand] on "...", field "...": ...`). The refusals are:
   - a frequency under 60 seconds;
-  - a cron expression or a calendar frequency without Action Scheduler;
   - `transports`, `from`, `until` or a `jitter` above zero;
   - a `timezone` other than UTC;
   - a hashed (`#`) expression, a macro Action Scheduler does not know, an expression with other than five fields, or one Action Scheduler's parser refuses;
@@ -231,7 +231,7 @@ On multisite each step runs on every site the plugin is on. You write no code fo
 
 ## What can go wrong
 
-- **The plugin is inert after you add a recurring command.** The boot failed on a refusal listed in step 4, for example a frequency under 60 seconds, or a schedule that needs Action Scheduler on a site without it. The PHP error log names the command and the field.
+- **The plugin is inert after you add a recurring command.** The boot failed: a schedule that needs Action Scheduler on a site without it (the log line names the command and says `needs Action Scheduler`), or a refusal listed in step 4, such as a frequency under 60 seconds (the log line names the command and the field).
 - **`The schema step creates the failure table: a plugin with a failure table has a schema version of 1 or more.`** `WpPluginOptions` throws it (`InvalidArgumentException`), so the boot fails. Set `schemaVersion` to 1 or more.
 - **Nothing runs on a quiet site.** WP-Cron runs on page loads. On a site with little traffic, or with `DISABLE_WP_CRON`, run it from the system cron (`wp cron event run --due-now`), and run the Action Scheduler queue with `wp action-scheduler run`.
 - **A long handler runs twice.** Action Scheduler marks an action that runs longer than its failure period as failed. Set `action_scheduler_failure_period` above the longest handler, and keep handlers idempotent.
