@@ -396,7 +396,7 @@
             },
             {
               "file": "how-to/wordpress/cron",
-              "label": "How-to: Cron"
+              "label": "How-to: Queue & Recurring Commands"
             },
             {
               "file": "how-to/wordpress/mail",
@@ -404,7 +404,7 @@
             },
             {
               "file": "how-to/wordpress/settings",
-              "label": "How-to: Definitions & Options"
+              "label": "How-to: Definitions & Settings"
             },
             {
               "file": "how-to/wordpress/diagnostics",
