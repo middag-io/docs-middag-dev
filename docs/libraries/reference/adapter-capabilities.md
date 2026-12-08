@@ -48,7 +48,7 @@ A capability answer picks between two assertions in the kit; it never skips a cl
 | `supportsSave()` | `true` | The adapter writes the session record itself. |
 | `honoursTokenId()` | `true` | `WpNonceVerifier`: a WordPress nonce is made for one action, so a token of another id is refused. |
 | `persistsAcrossInstances()` | `true` | `WpObjectCacheAdapter` stores in the object cache, or in transients when the site has no persistent object cache; the kit runs on both paths. |
-| `supports(Capability)` | `Transactions`, `JsonWhere`, `Upsert` and `RowLock`: `true`; `Streaming`, `Returning` and `SchemaDiff`: `false` | `WpdbConnectionAdapter` over `$wpdb` on MySQL 8.0/8.4 and MariaDB 10.11/11.4: results are buffered, MySQL has no `RETURNING`, and WordPress owns its schema through `dbDelta()`. A case it does not list is not supported. |
+| `supports(Capability)` | `Transactions`, `JsonWhere`, `Upsert` and `RowLock`: `true`; `Streaming`, `Returning`, `SchemaDiff` and `UpdateLimit`: `false` | `WpdbConnectionAdapter` over `$wpdb` on MySQL 8.0/8.4 and MariaDB 10.11/11.4: results are buffered, MySQL has no `RETURNING`, WordPress owns its schema through `dbDelta()`, and the adapter does not claim `UpdateLimit`, though MySQL and MariaDB accept `UPDATE ... LIMIT`. A case it does not list is not supported. |
 
 ## Demo application
 

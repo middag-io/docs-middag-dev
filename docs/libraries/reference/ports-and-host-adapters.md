@@ -69,7 +69,7 @@ The framework runs each kit class against its own defaults in CI, and an adapter
 | C | The standalone services are not reimplemented: Moodle already owns login, password policy and sessions. The Messenger transports are Moodle's adhoc queue (`moodle-adhoc://`) and failure table (`moodle-failed://`). | `@api`. |
 | D | Host-specific concepts: `Http\Contract\RouterInterface`, the controller bases, `Security\MoodleCapabilityMap`, the settings types, the plugin definitions, the privacy contracts and the `Domain\*\Contract` services. | `@api` of this adapter, label "host-specific"; no portability promise, and the `Domain` contracts are never framework ports. |
 
-**One kernel per product.** Each Moodle plugin built on the adapter declares `final class Kernel extends \Middag\Moodle\Runtime\Kernel`; the base keeps one instance per product class, so two products on one site never share a container, a facade slot, a Model slot or a component. See [MDL-026](https://github.com/middag-io/middag-php-moodle/blob/main/docs/decisions/MDL-026-container-boot-and-host-visibility.md).
+**One kernel per plugin.** Each Moodle plugin built on the adapter declares `final class Kernel extends \Middag\Moodle\Runtime\Kernel`; the base keeps one instance per plugin class, so two plugins on one site never share a container, a facade slot, a Model slot or a component. See [MDL-026](https://github.com/middag-io/middag-php-moodle/blob/main/docs/decisions/MDL-026-container-boot-and-host-visibility.md).
 
 ## WordPress adapter
 
