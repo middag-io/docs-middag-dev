@@ -29,7 +29,7 @@ before(() => {
   put('middag-react/0.30/cli/index.html', '<h1>CLI</h1>')
   put('pagefind/pagefind.js')
   put('sitemap-index.xml', '<sitemapindex/>')
-  put('_redirects', '/sitemap.xml /sitemap-index.xml 301\n')
+  put('_redirects', REDIRECTS.map((r) => `${r.from} ${r.to} ${r.status}\n`).join(''))
 })
 
 after(() => rmSync(dist, { recursive: true, force: true }))
@@ -38,7 +38,7 @@ test('site-public/_redirects holds every required rule', () => {
   const file = fileURLToPath(new URL('../site-public/_redirects', import.meta.url))
   const rules = parseRedirects(readFileSync(file, 'utf8'))
   assert.deepEqual(missingRedirects(rules), [])
-  assert.deepEqual(rules, [{ from: '/sitemap.xml', to: '/sitemap-index.xml', status: 301 }])
+  assert.deepEqual(rules, [...REDIRECTS])
 })
 
 test('parseRedirects skips comments and blanks, missingRedirects lists what is absent', () => {
@@ -115,7 +115,7 @@ test('checkDist refuses a _redirects without the sitemap rule and a home source 
     writeFileSync(join(bad, '_redirects'), '/old /new 301\n')
     assert.deepEqual(await checkDist(bad, { homeHeading: null }), [
       'the home page source has no H1 to check dist/index.html against',
-      'dist/_redirects lacks "/sitemap.xml /sitemap-index.xml 301"',
+      ...REDIRECTS.map((r) => `dist/_redirects lacks "${r.from} ${r.to} ${r.status}"`),
     ])
   } finally {
     rmSync(bad, { recursive: true, force: true })

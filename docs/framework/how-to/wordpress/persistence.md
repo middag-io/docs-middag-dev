@@ -2,232 +2,273 @@
 title: 'wordpress adapter — Persistence'
 ---
 
-# Store data with the `$wpdb` connection adapter
+# Store data in your plugin's own tables
 
-**Goal:** create a custom table for your plugin, track its schema version, and read and write it through the framework's connection contract, with `$wpdb` underneath.
+**Goal:** declare a custom table for your plugin, let the adapter create and upgrade it, and read and write it through the framework's connection, repositories and models, with `$wpdb` underneath.
 
 **Prerequisites:**
 
-- A plugin with a kernel and a container, as built in [Getting started with the WordPress adapter](../../tutorials/wordpress/getting-started).
-- A MySQL or MariaDB database with InnoDB tables (the WordPress default).
+- A plugin with a kernel ([Getting started](../../tutorials/wordpress/getting-started)). This guide calls it **Acme Notes**, table prefix `acme_notes_`, kernel `Acme\Notes\Core\Kernel`.
+- MySQL or MariaDB with InnoDB tables, the WordPress default.
 
-Your code depends on the framework contracts `ConnectionAdapterInterface` and `VersionTrackerInterface`. The adapter's `WpdbConnectionAdapter` and `VersionTracker` implement them, and only your composition root names those classes. To read WordPress posts and users instead of a custom table, see [Repositories](./repositories).
+Your code depends on the framework's `ConnectionAdapterInterface`. The adapter binds it to `WpdbConnectionAdapter` in the plugin's container, so you write no database binding. To read WordPress posts and users instead of a table of your own, see [Repositories](./repositories).
 
-## 1. Bind the connection and the version tracker
+## 1. Declare the table
 
-In `buildContainer()`, register `$wpdb` as a synthetic service, the connection adapter on top of it, and a version tracker with **your** option name:
-
-```php
-use Acme\Notes\Domain\NoteSchema;
-use Acme\Notes\Domain\NoteStore;
-use Middag\Framework\Database\Contract\ConnectionAdapterInterface;
-use Middag\Framework\Database\Contract\VersionTrackerInterface;
-use Middag\WordPress\Database\WpdbConnectionAdapter;
-use Middag\WordPress\Persistence\VersionTracker;
-use Symfony\Component\DependencyInjection\Reference;
-use wpdb;
-
-$builder->register('wpdb', wpdb::class)->setSynthetic(true);
-$builder->register(ConnectionAdapterInterface::class, WpdbConnectionAdapter::class)
-    ->setArguments([new Reference('wpdb')])
-    ->setPublic(true);
-$builder->register(VersionTrackerInterface::class, VersionTracker::class)
-    ->setArguments(['acme_notes_schema_version'])
-    ->setPublic(true);
-// Your own classes, written in steps 2 and 3.
-$builder->register(NoteSchema::class)->setAutowired(true)->setPublic(true);
-$builder->register(NoteStore::class)->setAutowired(true)->setPublic(true);
-
-// ... your other services ...
-
-$builder->compile();
-$builder->set('wpdb', $GLOBALS['wpdb']);
-```
-
-- `NoteSchema` and `NoteStore` are the classes you write in steps 2 and 3. Autowiring passes them the two contracts bound above.
-- The connection adapter builds its own SQL dialect (`WpdbSqlDialect`) from `$wpdb->prefix`. Reach it with `$connection->dialect()`.
-- `VersionTracker` stores an integer in a `wp_options` row that is not autoloaded. The option name is required; there is no default.
-
-## 2. Create the table on activation
-
-WordPress owns its schema through `dbDelta()`, and the adapter ships no schema builder. Create the table with `dbDelta()` and record the version you installed:
+Describe the table with the framework's schema attributes on a class of its own:
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace Acme\Notes\Domain;
+namespace Acme\Notes\Domain\Note;
 
-use Middag\Framework\Database\Contract\ConnectionAdapterInterface;
-use Middag\Framework\Database\Contract\VersionTrackerInterface;
+use Middag\Framework\Database\Attribute\Column;
+use Middag\Framework\Database\Attribute\Index;
+use Middag\Framework\Database\Attribute\Key;
+use Middag\Framework\Database\Attribute\Table;
 
-final class NoteSchema
+#[Table('note')]
+#[Column('id', 'bigint', notnull: true, sequence: true)]
+#[Column('user_id', 'bigint', notnull: true)]
+#[Column('title', 'char', length: 190, notnull: true)]
+#[Column('status', 'char', length: 20, notnull: true, default: 'open')]
+#[Column('created_at', 'datetime', notnull: true)]
+#[Key('primary', ['id'], 'primary')]
+#[Index('note_user', ['user_id'])]
+final class NoteSchema {}
+```
+
+List the class in the kernel and give the plugin a schema version:
+
+```php
+protected static function plugin(): WpPluginOptions
 {
-    private const int VERSION = 1;
+    return new WpPluginOptions(
+        pluginFile: \dirname(__DIR__, 2) . '/acme-notes.php',
+        componentName: 'acme-notes',
+        tablePrefix: 'acme_notes_',
+        schemaVersion: 1,
+    );
+}
 
-    public function __construct(
-        private readonly ConnectionAdapterInterface $connection,
-        private readonly VersionTrackerInterface $versions,
-    ) {}
+protected static function schemaClasses(): array
+{
+    return [NoteSchema::class];
+}
+```
 
-    public function install(): void
-    {
-        if ($this->versions->getVersion() >= self::VERSION) {
-            return;
-        }
+The logical name `note` becomes the physical table `$wpdb->prefix . 'acme_notes_' . 'note'`: `wp_acme_notes_note`, or `wp_2_acme_notes_note` on the second site of a network.
 
-        $table = $this->connection->dialect()->table('acme_notes');
-        $charset = $GLOBALS['wpdb']->get_charset_collate();
+## 2. Let the adapter create and upgrade it
 
-        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-        dbDelta("CREATE TABLE {$table} (
-  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  user_id bigint(20) unsigned NOT NULL,
-  title varchar(190) NOT NULL,
-  status varchar(20) NOT NULL DEFAULT 'open',
-  PRIMARY KEY  (id),
-  KEY user_id (user_id)
-) {$charset};");
+You write no `dbDelta()` call and no activation code for the schema. `WpSchemaUpgrader` brings the tables to `schemaVersion` in two places, both without the container:
 
-        $this->versions->setVersion(self::VERSION);
+- **on activation**, on every site the plugin is activated on;
+- **at boot**, before any hook is added, which covers an update that was not reactivated and a site of a network the activation never visited.
+
+It renders each table in the form `dbDelta()` parses, takes a lock so two requests never run it at once, and stores the version in the option `acme_notes_schema_version` last, so a failed run is retried on the next request.
+
+To change the schema, edit the attributes and raise `schemaVersion`. The upgrade is additive: a new table, column or index is applied. Before anything is applied, every existing table is compared with its declaration: a change of an existing column's type or default throws `MiddagPersistenceException` naming the column, even when nothing is added beside it, and the stored version stays where it was, so the next request fails the same way. Deactivation keeps the tables, and so does uninstall: remove them in `onUninstall()` if the plugin keeps no data ([Lifecycle](../../reference/adapters/wordpress/configuration#lifecycle)).
+
+A type or default change of an existing column is your own step. Override the kernel's `beforeSchemaUpgrade()`: it runs inside the upgrade's lock when the stored version is behind, before the adapter compares the tables; on a first install it runs only over tables that already exist, with `$fromVersion` 0. The lock passes to another request after 120 seconds, so the step must fit in that time. Write the `ALTER` for each version you raise:
+
+```php
+use Middag\WordPress\Database\WpdbConnectionAdapter;
+
+protected static function beforeSchemaUpgrade(int $fromVersion, int $toVersion, WpdbConnectionAdapter $connection): void
+{
+    if ($fromVersion < 3) {
+        // Version 3 declares `title` as VARCHAR(255).
+        $connection->execute(sprintf(
+            "ALTER TABLE `%s` MODIFY `title` VARCHAR(255) NOT NULL DEFAULT ''",
+            $connection->dialect()->table('note'),
+        ));
     }
 }
 ```
 
-Run `install()` from your activation callback (see [Cron](./cron#_3-unschedule-on-deactivation) for `PluginLifecycle`). To change the schema later, raise `VERSION`, edit the `CREATE TABLE` statement and let `dbDelta()` apply the difference. Call `install()` on `plugins_loaded` too if you ship updates that are not reactivated.
-
-`dialect()->table('acme_notes')` returns the physical name, for example `wp_acme_notes`, or `wp_2_acme_notes` on the second site of a network.
+When the step throws, the version stays and the next request runs it again with the same `$fromVersion`, so keep each branch idempotent. A default is compared by value for the column's type, so `0` and `0.00` on a `DECIMAL` are not a change. A change of `NULL` or `NOT NULL` alone is neither refused nor applied: write it in the same step.
 
 ## 3. Read and write rows
+
+Inject the connection. The record helpers (`insert()`, `update()`, `delete()`, `find()`, `findAll()`) take the logical name and prefix it themselves; raw SQL takes the physical one, from `dialect()->table()`. Never hand a physical name back to a helper or a query builder: it is prefixed again.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace Acme\Notes\Domain;
+namespace Acme\Notes\WordPress\Persistence;
 
 use Middag\Framework\Database\Contract\ConnectionAdapterInterface;
-use Middag\Framework\Persistence\Query\QueryBuilder;
 
-final class NoteStore
+final readonly class NoteStore
 {
-    private readonly string $table;
+    private const string TABLE = 'note';
 
     public function __construct(
-        private readonly ConnectionAdapterInterface $connection,
-    ) {
-        // The physical name, for example wp_acme_notes.
-        $this->table = $connection->dialect()->table('acme_notes');
-    }
+        private ConnectionAdapterInterface $connection,
+    ) {}
 
     public function add(int $userId, string $title): int
     {
-        return $this->connection->insert($this->table, ['user_id' => $userId, 'title' => $title]);
-    }
-
-    public function close(int $id): void
-    {
-        $this->connection->update($this->table, ['id' => $id, 'status' => 'closed']);
+        return $this->connection->insert(self::TABLE, [
+            'user_id' => $userId,
+            'title' => $title,
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ]);
     }
 
     /** @return list<array<string, mixed>> */
     public function openFor(int $userId): array
     {
         return $this->connection->fetchAll(
-            "SELECT id, title FROM {$this->table} WHERE user_id = :user AND status = :status ORDER BY id",
+            "SELECT id, title FROM {$this->table()} WHERE user_id = :user AND status = :status ORDER BY id",
             ['user' => $userId, 'status' => 'open'],
         );
-    }
-
-    public function countOpen(): int
-    {
-        return QueryBuilder::on($this->connection, $this->table)
-            ->where('status', 'open')
-            ->count();
     }
 
     public function moveAll(int $fromUser, int $toUser): int
     {
         return $this->connection->transaction(
             fn (ConnectionAdapterInterface $tx): int => $tx->execute(
-                "UPDATE {$this->table} SET user_id = :to WHERE user_id = :from",
+                "UPDATE {$this->table()} SET user_id = :to WHERE user_id = :from",
                 ['to' => $toUser, 'from' => $fromUser],
             ),
         );
     }
+
+    /** The physical name, for raw SQL only. */
+    private function table(): string
+    {
+        return $this->connection->dialect()->table(self::TABLE);
+    }
 }
 ```
-
-What the connection adapter does with each call:
 
 | Method | Behaviour |
 | --- | --- |
-| `insert($table, $record)` | `$wpdb->insert()`; returns the new auto-increment id |
-| `update($table, $record)` | `$wpdb->update()` keyed on the record's `id` element |
-| `delete($table, $conditions)` | `$wpdb->delete()` with column `=` value conditions |
+| `insert($table, $record)` | inserts a row; returns the new auto-increment id |
+| `update($table, $record)` | updates the row keyed on the record's `id` element |
+| `delete($table, $conditions)` | deletes with column `=` value conditions |
 | `find($table, $conditions)`, `findAll($table, $conditions)` | `SELECT *` with column `=` value conditions |
 | `fetch($sql, $params)`, `fetchAll($sql, $params)` | one row or all rows, as associative arrays |
 | `execute($sql, $params)` | any statement; returns the affected row count |
-| `cursor($sql, $params)` | yields rows one by one, but `$wpdb` buffers the whole result first |
-| `transaction($work)` | `START TRANSACTION`, then `COMMIT`, or `ROLLBACK` and rethrow when `$work` throws |
+| `transaction($work)` | runs `$work` in a transaction; rolls back and rethrows when it throws |
 
-Parameters are passed to `$wpdb->prepare()`. Use named placeholders (`:user` with the key `user`) or positional `?`, never both in one statement. An `int` or `bool` value is bound as `%d`, a `float` as `%f`, anything else as `%s`. A failed query, insert, update or delete throws `WordPressDatabaseException` with `$wpdb->last_error` in the message.
+Parameters are bound by the adapter itself, not by `$wpdb->prepare()`: each `?` or `:name` placeholder is replaced by an SQL literal it writes. A string is quoted and escaped with the connection charset (`$wpdb->_real_escape()`), an int, a float, a bool (`1`/`0`) and `null` (`NULL`) are written bare, and any other type is refused. Use named placeholders (`:user`) or positional `?`, never both in one statement. A failed statement throws `WordPressDatabaseException`. Only values are bound: never build a table or column name from request data. The framework's `TransactionManagerInterface` is bound too, for services that only open transactions.
 
-`QueryBuilder::on($connection, $table)` is the framework's SQL query builder, `Middag\Framework\Persistence\Query\QueryBuilder`. The adapter's own `Middag\WordPress\Persistence\QueryBuilder` is a different class: it builds `WP_Query` reads over posts and is covered in [Repositories](./repositories#_2-build-wp-query-reads-with-the-query-builder). The framework builder is fluent (`where()`, `orderBy()`, `paginate()`, `insert()`, `update()`, `upsert()`, ...). It runs on the same connection, so it uses the same prepared statements and the same dialect.
+## 4. Write a repository
 
-## 4. Use framework models, if you want them
-
-The adapter ships no model or mapper layer. The framework's `Model` (Active Record) runs on any `ConnectionAdapterInterface`, including this one. Give the model the physical table name, the same way as above:
+For entities, extend the framework's `AbstractRepository` and give it a mapper:
 
 ```php
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Notes\WordPress\Repository;
+
+use Acme\Notes\Domain\Note\Note;
+use Acme\Notes\WordPress\Persistence\NoteMapper;
 use Middag\Framework\Database\Contract\ConnectionAdapterInterface;
-use Middag\Framework\Persistence\Model;
+use Middag\Framework\Persistence\Contract\MapperInterface;
+use Middag\Framework\Persistence\Repository\AbstractRepository;
 
-final class Note extends Model
+final class NoteRepository extends AbstractRepository
 {
-    protected array $fillable = ['user_id', 'title', 'status'];
+    public function __construct(
+        ConnectionAdapterInterface $connection,
+        private readonly NoteMapper $noteMapper,
+    ) {
+        parent::__construct($connection);
+    }
 
-    public function getTable(): string
+    /** @return list<Note> */
+    public function openFor(int $userId): array
     {
-        return $this->resolveConnection()->dialect()->table('acme_notes');
+        $rows = $this->query()
+            ->where('user_id', $userId)
+            ->where('status', 'open')
+            ->orderByDesc('id')
+            ->get();
+
+        return array_map(static fn (array $row): Note => Note::fromArray($row), $rows);
+    }
+
+    /** The logical name: the query builder writes the physical one. */
+    protected function table(): string
+    {
+        return 'note';
+    }
+
+    protected function mapper(): MapperInterface
+    {
+        return $this->noteMapper;
     }
 }
-
-// Once, after the container is built (for example in onBoot()):
-Model::setConnection($container->get(ConnectionAdapterInterface::class));
-
-$note = Note::create(['user_id' => 9, 'title' => 'Call the bank', 'status' => 'open']);
-$first = Note::where('user_id', 9)->first();
 ```
 
-`Model::setConnection()` sets one connection for every model in the PHP process. If several plugins in one request use framework models, they share it. See [Active Record (Eloquent Compatibility)](../../reference/active-record-eloquent-compatibility) for the model API.
+The base gives `find()`, `findAll()`, `save()` and `delete()`, and `query()` returns the framework's query builder on the table. The [boilerplate](https://github.com/middag-io/wp-plugin-middag-boilerplate) has a complete entity, mapper and repository on this shape.
 
-## 5. Check what the database supports
+## 5. Use models, if you want them
 
-`$connection->supports(Capability::...)` tells portable code what this connection can do:
+Every model of the plugin extends the plugin's Model base, the class `modelBase()` names. The kernel binds that base's Model slot to the plugin's connection at boot, so a model needs no connection call, and two plugins' models never share a connection:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Notes\Domain\Note;
+
+use Acme\Notes\Core\NotesModel;
+
+final class NoteRecord extends NotesModel
+{
+    protected string $table = 'note';
+
+    protected array $fillable = ['user_id', 'title', 'status', 'created_at'];
+}
+```
+
+```php
+$note = NoteRecord::create(['user_id' => 9, 'title' => 'Call the bank', 'status' => 'open', 'created_at' => gmdate('Y-m-d H:i:s')]);
+$first = NoteRecord::where('user_id', 9)->first();
+```
+
+The model's `$table` is the logical name; the query builder resolves the physical one. See [Active Record (Eloquent Compatibility)](../../reference/active-record-eloquent-compatibility) for the model API.
+
+## 6. Test the schema
+
+`Database\Schema\Conformance\PluginSchemaConformanceTestCase` is a PHPUnit test case for a real WordPress database. Extend it with `schemaClasses()`, `pluginPrefix()` and `domainColumns()` (each logical table with the columns your code reads or writes). It checks that every table your code uses is declared with every column, that an install creates them, and that a second `dbDelta()` run finds nothing to change.
+
+## What the connection supports
+
+`$connection->supports(Capability::...)` tells portable code what the connection can do:
 
 | `Capability` | On `$wpdb` |
 | --- | --- |
 | `Transactions` | yes (meaningful on InnoDB only) |
 | `Upsert` | yes, `INSERT ... ON DUPLICATE KEY UPDATE` |
-| `RowLock` | yes, `FOR UPDATE` / `FOR SHARE` |
+| `RowLock` | yes, `SELECT ... FOR UPDATE` |
 | `JsonWhere` | yes |
 | `Streaming`, `Returning`, `SchemaDiff` | no |
-
-`Middag\WordPress\Persistence\Query\WpdbConditionCompiler` implements the framework's `ConditionCompilerInterface` for MySQL. Bind it only when a library you use asks for that contract; it takes a `WpdbSqlDialect` built with `$wpdb->prefix`.
+| `UpdateLimit` | yes, `UPDATE ... LIMIT n`: the query builder's `update()` honours `limit()` |
 
 ## What can go wrong
 
-- **`update() into [...] requires an "id" element.`** `update()` keys on a column named `id`. WordPress core tables use `ID`; write to them through the WordPress APIs or the repositories, not through `update()`.
-- **A named parameter is bound to the wrong placeholder.** Placeholders are replaced in the order of the parameter array, first match first. Do not use a name that is the start of another one in the same statement (`:id` and `:id_list`).
-- **A `LIKE` query returns nothing.** `$wpdb->prepare()` reads a literal `%` in the SQL string as part of a placeholder. Pass the pattern as a parameter (`'%' . $wpdb->esc_like($term) . '%'`), not inside the SQL string.
-- **Column names from user input.** Conditions and table names are not escaped; only values are bound. Never build them from request data.
-- **A transaction inside a transaction.** `transaction()` does not nest. MySQL commits the open transaction when it receives a second `START TRANSACTION`, so the outer work can no longer roll back.
+- **The table is not created.** `schemaVersion` is `0`, or the class is not in `schemaClasses()`. Raise the version and reload: the boot applies it.
+- **`MiddagPersistenceException` about a changed type or default.** The upgrade never alters an existing column, and the plugin fails to boot until the declaration and the table agree. Apply the change in the kernel's `beforeSchemaUpgrade()` ([step 2](#_2-let-the-adapter-create-and-upgrade-it)), revert the attribute, or add a new column instead.
+- **`update() ... requires an "id" element`.** `update()` keys on a column named `id`. WordPress core tables use `ID`: write to them through the WordPress APIs or the [repositories](./repositories).
+- **A `LIKE` query matches too much.** A `%` or `_` in the user's term is a wildcard. Escape the term with `$wpdb->esc_like()` and pass the pattern as a parameter (`'%' . $wpdb->esc_like($term) . '%'`).
+- **A table name is refused.** A logical name is a bare identifier, and the physical name is at most 64 characters.
+- **`Table '...wp_acme_notes_wp_acme_notes_note' doesn't exist`.** A physical name from `dialect()->table()` went back to a record helper, a query builder or a repository's `table()`, which prefixed it again. Give those the logical name (`'note'`); use `dialect()->table()` only inside raw SQL.
 
 ## Reference
 
-- [Database ($wpdb)](../../reference/adapters/wordpress/#database-wpdb): the dialect, the capabilities and the schema rules.
-- [Database Schema & Migrations](../../reference/database-schema-and-migrations): the framework's schema contracts.
+- [Database ($wpdb)](../../reference/adapters/wordpress/#database-wpdb): table names, the schema chain and the capabilities.
+- [Database Schema & Migrations](../../reference/database-schema-and-migrations): the framework's schema attributes and contracts.
 - [Adapter Port Catalog](../../reference/bridge-contracts): every port and its WordPress implementation.

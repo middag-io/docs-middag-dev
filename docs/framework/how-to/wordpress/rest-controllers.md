@@ -4,49 +4,92 @@ title: 'wordpress adapter — REST Controllers and Routes'
 
 # Add REST controllers and routes
 
-**Goal:** expose REST routes from your plugin under its own namespace, protect them with login and capabilities, call them from the browser with a nonce, and accept other credentials through your own authenticator.
+**Goal:** expose REST routes from your plugin under its own namespace, take typed input, protect each route with a capability, call the routes from the browser with a nonce, and accept stateless credentials.
 
 **Prerequisites:**
 
-- A plugin with a kernel and a container, as built in [Getting started with the WordPress adapter](../../tutorials/wordpress/getting-started).
-- A `WpComponentContext` and a `RequestAuthenticatorInterface` binding in the container.
-- The constants `ACME_NOTES_FILE`, `ACME_NOTES_DIR` and `ACME_NOTES_VERSION`, defined in the main plugin file as in [Boot diagnostics](./diagnostics#_1-declare-the-probe-in-the-main-plugin-file).
+- A plugin with a kernel, as built in [Getting started with the WordPress adapter](../../tutorials/wordpress/getting-started). This guide calls it **Acme Notes**, component `acme-notes`, kernel `Acme\Notes\Core\Kernel`.
+- A capability map in `WpPluginOptions` with the keys this guide uses, `notes.view` and `notes.manage`, mapped to `acme_notes_view` and `acme_notes_manage` ([The capability map](../../reference/adapters/wordpress/configuration#the-capability-map)).
 
-The adapter has two ways to declare routes. Both produce routes under `{component}/v1`, so they can coexist while you move controllers from one to the other.
+The adapter has two ways to declare routes. Both put the routes under `{component}/v1` and share one access model: the framework's access gate reads `#[Auth]` and `#[Csrf]`, and no controller writes a permission callback.
 
-| Style | Controller | Registrar | Who wires it |
-| --- | --- | --- | --- |
-| Imperative | extends `AbstractWpRestController`, calls `route()` in `registerRoutes()` | `RestRouteRegistrar` | the kernel, on `rest_api_init` |
-| Declarative | any class with the framework `#[Route]`, `#[Auth]` and `#[Middleware]` attributes | `RestRouteAttributeRegistrar` with `WpRestKernel` | your `onBoot()` |
+| Style | Controller | Registrar |
+| --- | --- | --- |
+| Listed | implements `RestControllerInterface` and returns `RestRoute` objects from `routes()` | `RestRouteRegistrar` |
+| Attributes | carries the Symfony `#[Route]` attribute on its actions | `RestRouteAttributeRegistrar` |
 
-The imperative style is shown in the [tutorial](../../tutorials/wordpress/getting-started#_4-write-the-rest-controller). This guide covers the declarative style, capabilities, nonces and authentication.
-
-## 1. Write an attribute-routed controller
-
-The controller below needs no base class. The class-level `#[Auth]` applies to every action that has no `#[Auth]` of its own:
+## 1. List the routes of a controller
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace Acme\Notes\Http;
+namespace Acme\Notes\Api;
+
+use Acme\Notes\Domain\NoteService;
+use Middag\Framework\Http\Attribute\Auth;
+use Middag\WordPress\Http\Contract\RestControllerInterface;
+use Middag\WordPress\Http\Controller\AbstractWpRestController;
+use Middag\WordPress\Http\Routing\RestRoute;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+
+#[Auth(capabilities: ['notes.view'])]
+final class NoteController extends AbstractWpRestController implements RestControllerInterface
+{
+    public function __construct(
+        private readonly NoteService $notes,
+    ) {}
+
+    public function routes(): array
+    {
+        return [
+            new RestRoute('/notes', 'GET', 'index'),
+            new RestRoute('/notes/(?P<id>\d+)', 'GET', 'show'),
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function index(): array
+    {
+        return $this->notes->open();
+    }
+
+    public function show(string $id): Response
+    {
+        $note = $this->notes->find((int) $id);
+
+        return $note === null
+            ? new JsonResponse(['message' => 'Note not found.'], Response::HTTP_NOT_FOUND)
+            : new JsonResponse($note);
+    }
+}
+```
+
+- A `RestRoute` takes a WordPress route pattern, one HTTP method and the name of the action. A capture `(?P<id>...)` reaches the action as the named argument `$id`, a string.
+- An action returns an array, a `JsonSerializable` or a Symfony `Response`. An array becomes a JSON response.
+- An action reads input from its arguments: route captures, `Symfony\Component\HttpFoundation\Request $request` for the query (`$request->query`) and headers, and `#[MapRequestPayload]` for the body ([step 3](#_3-take-typed-input)). It never calls `WP_REST_Request::get_param()`.
+
+Discovery makes the controller a service, and a `RestControllerInterface` is tagged as a REST controller automatically.
+
+## 2. Or declare routes with attributes
+
+An attribute-routed controller needs no interface and no base class:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Notes\Api;
 
 use Middag\Framework\Http\Attribute\Auth;
-use Middag\Framework\Http\Attribute\Middleware;
-use Middag\WordPress\Http\Response\RestResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use WP_REST_Request;
-use WP_REST_Response;
 
-#[Auth(capabilities: ['acme_manage_notes'])]
-final class NoteController
+final class StatusController
 {
-    /**
-     * GET /wp-json/acme-notes/v1/status: public.
-     *
-     * @return array{ok: bool}
-     */
+    /** @return array{ok: bool} */
     #[Route('/status', methods: ['GET'])]
     #[Auth(login: false)]
     public function status(): array
@@ -54,156 +97,156 @@ final class NoteController
         return ['ok' => true];
     }
 
-    /** GET /wp-json/acme-notes/v1/notes/{id}: needs acme_manage_notes (class-level #[Auth]). */
-    #[Route('/notes/{id}', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function show(string $id): WP_REST_Response
+    /** @return array{note: string, pinned: bool} */
+    #[Route('/notes/{id}/pin', requirements: ['id' => '\d+'], methods: ['POST'])]
+    #[Auth(capabilities: ['notes.manage'])]
+    public function pin(string $id): array
     {
-        $noteId = (int) $id;
-        if ($noteId > 1000) {
-            return RestResponse::notFound('Note not found.');
-        }
-
-        return RestResponse::success(['id' => $noteId]);
-    }
-
-    /** POST /wp-json/acme-notes/v1/notes: JSON body only. */
-    #[Route('/notes', methods: ['POST'])]
-    #[Middleware(RequireJsonMiddleware::class)]
-    public function create(WP_REST_Request $request): WP_REST_Response
-    {
-        $title = sanitize_text_field((string) $request->get_param('title'));
-        if ($title === '') {
-            return RestResponse::validationError(['title' => 'The title field is required.']);
-        }
-
-        return RestResponse::created(['title' => $title]);
-    }
-
-    /** GET /wp-json/acme-notes/v1/posts/{post}/notes: logged in, then edit_post on that post. */
-    #[Route('/posts/{post}/notes', requirements: ['post' => '\d+'], methods: ['GET'])]
-    #[Auth]
-    public function forPost(string $post): WP_REST_Response
-    {
-        $postId = (int) $post;
-        if (!current_user_can('edit_post', $postId)) {
-            return RestResponse::forbidden();
-        }
-
-        return RestResponse::success(['post' => $postId, 'notes' => []]);
+        return ['note' => $id, 'pinned' => true];
     }
 }
 ```
 
-The REST kernel passes each action the request or the named request params, so the `{id}` placeholder arrives as a **string**. It wraps any return value that is not a `WP_REST_Response` in `RestResponse::success()`, and turns an exception into a `500` inside the REST envelope. A route without `methods` answers `GET` only. The full dispatch sequence, and how paths are translated, is in [Routing Surfaces](../../reference/adapters/wordpress/routing-surfaces#declarative-restrouteattributeregistrar-wprestkernel).
+Paths use Symfony placeholders; the registrar translates `/notes/{id}` with its requirement into `/notes/(?P<id>\d+)`. Always give `methods`: a `#[Route]` without them takes every method.
 
-## 2. Add route middleware
+Tag the controller as a REST controller in your kernel's `services()`:
 
-A REST route middleware implements `RestRouteMiddlewareInterface`. It can answer by itself, and then the controller never runs:
+```php
+use Acme\Notes\Api\StatusController;
+use Middag\WordPress\Runtime\WpBootstrap;
+
+protected static function services(ContainerBuilder $builder): void
+{
+    $builder->getDefinition(StatusController::class)->addTag(WpBootstrap::REST_CONTROLLER_TAG);
+}
+```
+
+## 3. Take typed input
+
+Map the request body onto a DTO with `#[MapRequestPayload]`. The DTO declares its own validation:
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace Acme\Notes\Http;
+namespace Acme\Notes\Api\Dto;
 
-use Middag\WordPress\Http\Contract\RestRouteMiddlewareInterface;
-use Middag\WordPress\Http\Response\RestResponse;
-use WP_REST_Request;
-use WP_REST_Response;
+use Symfony\Component\Validator\Constraints as Assert;
 
-final class RequireJsonMiddleware implements RestRouteMiddlewareInterface
+final readonly class StoreNoteInput
 {
-    public function process(WP_REST_Request $request, callable $next): WP_REST_Response
-    {
-        if (!$request->is_json_content_type()) {
-            return RestResponse::error('UNSUPPORTED_MEDIA_TYPE', 'Send a JSON body.', 415);
-        }
-
-        return $next($request);
-    }
+    public function __construct(
+        #[Assert\NotBlank]
+        #[Assert\Length(max: 190)]
+        public string $title = '',
+    ) {}
 }
 ```
 
-Class-level `#[Middleware]` entries run first (outermost), then the method-level ones, each in declaration order. The kernel takes each middleware from the container, or builds it with `new` when the container does not have it.
-
-## 3. Register the controller
-
-Bind the REST kernel, the registrar and the controller in `buildContainer()`:
+Add a route to the controller of step 1:
 
 ```php
-use Acme\Notes\Http\NoteController;
-use Middag\Framework\Kernel\Contract\HostComponentContextInterface;
-use Middag\WordPress\Http\Auth\WpSessionAuthenticator;
-use Middag\WordPress\Http\Contract\RequestAuthenticatorInterface;
+use Acme\Notes\Api\Dto\StoreNoteInput;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+
+// in routes():
+new RestRoute('/notes', 'POST', 'store'),
+
+#[Auth(capabilities: ['notes.manage'])]
+public function store(#[MapRequestPayload] StoreNoteInput $input): JsonResponse
+{
+    $note = $this->notes->create(sanitize_text_field($input->title));
+
+    return new JsonResponse($note, Response::HTTP_CREATED);
+}
+```
+
+A body the DTO refuses answers `422` with the framework's error envelope (`"error": "validation_failed"`). An anonymous caller gets `401` first: the gate runs before the payload is read.
+
+## 4. Register the routes and grant the capabilities
+
+Add the controllers on `rest_api_init` in `wire()`:
+
+```php
+use Acme\Notes\Api\NoteController;
+use Acme\Notes\Api\StatusController;
 use Middag\WordPress\Http\Routing\RestRouteAttributeRegistrar;
-use Middag\WordPress\Http\WpRestKernel;
-use Symfony\Component\DependencyInjection\Reference;
+use Middag\WordPress\Http\Routing\RestRouteRegistrar;
 
-$builder->register(RequestAuthenticatorInterface::class, WpSessionAuthenticator::class)->setPublic(true);
-$builder->register(NoteController::class)->setAutowired(true)->setPublic(true);
-$builder->register(WpRestKernel::class)
-    ->setArguments([new Reference('service_container'), new Reference(RequestAuthenticatorInterface::class)])
-    ->setPublic(true);
-$builder->register(RestRouteAttributeRegistrar::class)
-    ->setArguments([
-        new Reference(WpRestKernel::class),
-        new Reference(HostComponentContextInterface::class),
-        new Reference('service_container'),
-    ])
-    ->addMethodCall('addController', [NoteController::class])
-    ->setPublic(true);
-```
-
-The kernel hooks only the imperative `RestRouteRegistrar` by itself. Hook the attribute registrar in your kernel's `onBoot()`:
-
-```php
-protected function onBoot(ContainerInterface $container): void
+protected function wire(): void
 {
-    $rest = $container->get(RestRouteAttributeRegistrar::class);
-    add_action('rest_api_init', [$rest, 'register']);
+    $this->on('rest_api_init', static function (): void {
+        $listed = static::get(RestRouteRegistrar::class);
+        $listed->addController(NoteController::class);
+        $listed->register();
+
+        $attributes = static::get(RestRouteAttributeRegistrar::class);
+        $attributes->addController(StatusController::class);
+        $attributes->register();
+    });
 }
 ```
 
-The routes now live under `acme-notes/v1`, the component name of your `WpComponentContext`. To use another version segment, set the registrar's `$apiVersion` constructor argument by name, for example `->setArgument('$apiVersion', 'v2')` on its service definition.
+The routes now live under `/wp-json/acme-notes/v1/`.
 
-## 4. Protect routes with capabilities
+How the gate reads `#[Auth]`:
 
-`WpRestKernel::authorize()` is the `permission_callback` of every attribute route. The effective `#[Auth]` is the method's, else the class's, else `new Auth()`, so an action with no `#[Auth]` anywhere **requires login**. A request without a user gets `401`, and a user without one of the listed capabilities gets `403`. The full order of the checks is in [Routing Surfaces](../../reference/adapters/wordpress/routing-surfaces#declarative-restrouteattributeregistrar-wprestkernel).
+- **Login by default.** An action with no `#[Auth]` anywhere requires login.
+- **Join, never override.** The class-level and method-level declarations are joined: `store()` needs `notes.view` (class) and `notes.manage` (method).
+- **Opt out in the controller's own body.** `#[Auth(login: false)]` on an action opens it, as `status()` does.
+- **Name a capability.** A route that requires login and names no capability fails the container build. There is no "any logged-in user" route.
 
-A method-level `#[Auth]` replaces the class-level one; it does not add to it. In the controller above, `forPost()` has a bare `#[Auth]`, so it requires login only, and the action checks `edit_post` itself.
-
-WordPress capabilities are checked as capabilities, never as roles: an administrator without `acme_manage_notes` gets `403`. Grant your plugin's capabilities to the roles that need them, administrators included, when the plugin is activated. `CapabilityRegistrar` adds them, and removes them with `unregister()`:
+The keys are domain keys of your capability map; WordPress checks the mapped capability with `current_user_can()`, never a role. A key the map does not hold is denied at runtime with `403`, and the PHP error log gets a `warning` that names it; the build does not catch it. Declare the map in `plugin()`, and grant the capabilities on activation from the same registrar whose `declared()` list feeds the map:
 
 ```php
+use Middag\WordPress\Runtime\WpPluginOptions;
 use Middag\WordPress\Security\CapabilityRegistrar;
+use Middag\WordPress\Security\WpCapabilityMap;
 
-$capabilities = new CapabilityRegistrar([
-    'administrator' => ['acme_manage_notes'],
-    'editor' => ['acme_manage_notes'],
-]);
+protected static function plugin(): WpPluginOptions
+{
+    return new WpPluginOptions(
+        pluginFile: \dirname(__DIR__, 2) . '/acme-notes.php',
+        componentName: 'acme-notes',
+        tablePrefix: 'acme_notes_',
+        capabilities: new WpCapabilityMap(
+            ['notes.view' => 'acme_notes_view', 'notes.manage' => 'acme_notes_manage'],
+            self::capabilities()->declared(),
+        ),
+    );
+}
 
-$capabilities->register();   // on activation; returns ['administrator:acme_manage_notes' => true, ...]
-$capabilities->unregister(); // on uninstall
+private static function capabilities(): CapabilityRegistrar
+{
+    return new CapabilityRegistrar([
+        'administrator' => ['acme_notes_view', 'acme_notes_manage'],
+        'editor' => ['acme_notes_view'],
+    ]);
+}
+
+protected static function onActivate(): void
+{
+    self::capabilities()->register();
+}
+
+protected static function onDeactivate(): void
+{
+    self::capabilities()->unregister();
+}
 ```
-
-Role capabilities are stored in the database, so grant them once on activation, not on every request. Run them through `PluginLifecycle`, as shown in [Cron](./cron#_3-unschedule-on-deactivation).
-
-The role lists also accept the cases of the `WpCapability` and `WooCommerceCapability` enums, for example `WpCapability::ManageOptions`.
 
 ### Check a capability on one object
 
-`#[Auth]` takes a fixed `instanceId`, which WordPress passes as the object id of a meta capability. A route parameter is not known when the attribute is read, so check a capability on the object named in the URL inside the action, as `forPost()` does with `current_user_can('edit_post', $postId)`. When you use your own authenticator, check the user it resolved with `user_can($user, 'edit_post', $postId)` instead.
+To check a WordPress meta capability on one object, list the key as object-scoped in the map (the third argument of `WpCapabilityMap`) and give the object id through a capability requirement's `instanceid` option or the `#[Auth]`'s `instanceId`. That id is fixed where it is declared: the gate never reads it from the URL, and `0` checks the capability globally. A key that is not object-scoped is checked globally, and a requirement that gives it a scope (a context other than `system`, or an instance id) is denied. For the object named in the URL, load it in the action, check `current_user_can($capability, $id)` and answer `403` yourself.
 
-## 5. Call a protected route from the browser
+## 5. Call a route from the browser
 
-`WpSessionAuthenticator` reads the WordPress session. WordPress itself requires a REST nonce for cookie authentication: a request that carries the login cookie but no nonce is treated as anonymous, and your route answers `401`.
-
-Send the nonce of the `wp_rest` action in the `X-WP-Nonce` header (or in the `_wpnonce` parameter):
+A request that uses the WordPress login cookie carries the `wp_rest` nonce. WordPress itself treats a cookie request without a nonce as anonymous, so a protected route answers `401`, and it refuses a wrong nonce with its own `403 rest_cookie_invalid_nonce`.
 
 ```php
-add_action('admin_enqueue_scripts', static function (): void {
-    wp_enqueue_script('acme-notes-admin', plugins_url('assets/admin.js', ACME_NOTES_FILE), [], ACME_NOTES_VERSION, true);
+$this->on('admin_enqueue_scripts', static function (): void {
+    wp_enqueue_script('acme-notes-admin', plugins_url('assets/admin.js', ACME_NOTES_FILE), ['wp-api-fetch'], ACME_NOTES_VERSION, true);
     wp_localize_script('acme-notes-admin', 'acmeNotes', [
         'root' => esc_url_raw(rest_url('acme-notes/v1/')),
         'nonce' => wp_create_nonce('wp_rest'),
@@ -212,97 +255,72 @@ add_action('admin_enqueue_scripts', static function (): void {
 ```
 
 ```js
-const response = await fetch(`${acmeNotes.root}notes/5`, {
-  headers: { 'X-WP-Nonce': acmeNotes.nonce },
+const response = await fetch(`${acmeNotes.root}notes`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': acmeNotes.nonce },
+  body: JSON.stringify({ title: 'Call the bank' }),
 })
 ```
 
-A script that uses the `wp-api-fetch` package gets this header without extra code.
+A script that uses the `wp-api-fetch` package sends the header without extra code. A public write that takes no cookie credential, such as a webhook, declares `#[Auth(login: false)]` and `#[Csrf(disabled: true)]` on its action.
 
-::: info The Nonce attribute is for the admin surface
-The adapter's `Security\Attribute\Nonce` attribute is read by the admin HTTP kernel (`WpHttpKernel`), which serves wp-admin pages. The REST kernel does not read it. On REST, the `wp_rest` nonce above is the only nonce check. See [Routing Surfaces](../../reference/adapters/wordpress/routing-surfaces#admin).
-:::
+## 6. Accept bearer tokens
 
-## 6. Accept other credentials
+A stateless caller needs no nonce; the capability still applies.
 
-To accept an API token, implement `RequestAuthenticatorInterface` and bind it in place of `WpSessionAuthenticator`. The adapter ships no token code. This authenticator accepts one service token and falls back to the session:
+- **Application passwords** work as WordPress ships them: send `Authorization: Basic` with the user's login and application password.
+- **Bearer tokens.** The adapter ships no token code. A token plugin authenticates the request through WordPress's `determine_current_user` filter. Your plugin then confirms the token to the adapter with `WpPluginOptions::$bearerTokenCheck`, a closure that returns the id of the user the token of this request authenticated, or `null`:
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-namespace Acme\Notes\Http;
-
-use Middag\WordPress\Http\Auth\WpSessionAuthenticator;
-use Middag\WordPress\Http\Contract\RequestAuthenticatorInterface;
-use WP_Error;
-use WP_REST_Request;
-use WP_User;
-
-/** Accepts "Authorization: Bearer <token>" for one service user, then falls back to the session. */
-final class TokenAuthenticator implements RequestAuthenticatorInterface
+protected static function plugin(): WpPluginOptions
 {
-    public function __construct(
-        private readonly RequestAuthenticatorInterface $session = new WpSessionAuthenticator(),
-    ) {}
-
-    public function resolveUser(WP_REST_Request $request): WP_Error|WP_User|null
-    {
-        $header = (string) $request->get_header('authorization');
-        if (!str_starts_with($header, 'Bearer ')) {
-            return $this->session->resolveUser($request);
-        }
-
-        $expected = (string) get_option('acme_notes_api_token_hash', '');
-        if ($expected === '' || !hash_equals($expected, hash('sha256', substr($header, 7)))) {
-            return new WP_Error('invalid_token', 'The token is not valid.', ['status' => 401]);
-        }
-
-        $user = get_user_by('login', 'acme-service');
-
-        return $user instanceof WP_User ? $user : null;
-    }
-
-    public function isAdmin(WP_REST_Request $request): bool
-    {
-        $user = $this->resolveUser($request);
-
-        return $user instanceof WP_User && in_array('administrator', $user->roles, true);
-    }
+    return new WpPluginOptions(
+        pluginFile: \dirname(__DIR__, 2) . '/acme-notes.php',
+        componentName: 'acme-notes',
+        tablePrefix: 'acme_notes_',
+        capabilities: self::capabilityMap(), // your WpCapabilityMap, as in step 4
+        // AcmeTokens is your token code: the user its determine_current_user filter set, or null.
+        bearerTokenCheck: static fn (): ?int => AcmeTokens::authenticatedUserId(),
+    );
 }
 ```
 
-Return `null` for an anonymous request and a `WP_Error` when a credential was presented and rejected. Capabilities are checked against the user you return, so the token user needs the capabilities its routes list. The contract is described in [Authentication seam](../../reference/adapters/wordpress/routing-surfaces#authentication-seam).
+The adapter treats the request as stateless only when the returned id is the current user, so the token itself set the user. Without the closure, an `Authorization: Bearer` header is never stateless, and a cookie request that carries one still needs the nonce. A confirmed bearer token is accepted from any origin; an application password from a browser page of another origin is refused.
 
-## Response helpers
+## 7. Answer cross-origin requests
 
-`RestResponse` builds the adapter's envelope (`success`, `data`, `meta`, `message`, `errors`):
+CORS headers come only from the route's framework `#[Cors]` attribute, never from WordPress's default echo of any origin:
 
-| Helper | Status |
-| --- | --- |
-| `success($data, $status = 200, $message = null)` | 200 |
-| `created($data, $message = null)` | 201 |
-| `noContent()` | 204 |
-| `paginated($data, $total, $perPage, $currentPage)` | 200, with `meta.page`, `meta.per_page`, `meta.total`, `meta.pages` |
-| `validationError($fields, $message = 'Validation failed.')` | 422, with `errors.fields` |
-| `unauthorized()`, `forbidden()`, `notFound()`, `conflict($message)` | 401, 403, 404, 409 |
-| `rateLimit($message, $retryAfter = 60)` | 429, with a `Retry-After` header |
-| `error($code, $message, $status = 400, $errors = null)`, `internalError()` | any, 500 |
+```php
+use Middag\Framework\Http\Attribute\Cors;
 
-A denial from the permission callback (`401`, `403`) is a WordPress `WP_Error` with `code`, `message` and `data.status`, not this envelope.
+#[Route('/status', methods: ['GET'])]
+#[Auth(login: false)]
+#[Cors(origins: ['https://app.example.org'])]
+public function status(): array
+```
+
+A preflight to such a route is answered before the gate decides.
+
+## Check the access of every route
+
+`WpRouteAccessReport::rows()` lists the access of every REST, admin and front route registered when it runs. Read it with `Kernel::get(WpRouteAccessReport::class)` in a WP-CLI command of your own, after the routes are registered.
 
 ## What can go wrong
 
-- **`Adding definition to a compiled container is not allowed.`** The attribute registrar found a controller that is not in the container and tried to register it. Register every attribute-routed controller as a public service, as in step 3.
-- **The attribute routes answer `404` (`rest_no_route`).** The attribute registrar is not hooked. The kernel hooks only `RestRouteRegistrar`; add the `rest_api_init` action in `onBoot()`.
-- **An administrator gets `403`.** The administrator role lacks the capability. Grant it with `CapabilityRegistrar` on activation.
+- **The plugin is inert after you add a route.** The container build failed, usually because a route requires login and names no capability. The PHP error log names the action.
+- **A route answers `403` for everyone.** Its `#[Auth]` names a key the capability map does not hold. The PHP error log has a `warning` that names the key.
+- **`The REST controller "..." must be a service ... tagged "middag.rest_controller"`.** An attribute-routed controller is not tagged, or a listed controller is excluded from discovery. Tag it in `services()` as in step 2.
+- **The routes answer `404` with `rest_no_route`.** `wire()` did not add the controller, or the kernel did not boot. Check the `rest_api_init` callback and the `plugins_loaded` action.
+- **An administrator gets `403`.** The administrator role lacks the mapped capability. Grant it in `onActivate()` and reactivate the plugin.
 - **A logged-in user gets `401` from JavaScript.** The request has no `wp_rest` nonce, so WordPress dropped the cookie user. Send `X-WP-Nonce`.
-- **A route answers `500` with `INTERNAL_ERROR`.** The action or a middleware threw. The REST kernel does not log it; catch and log inside the action when you need the cause.
-- **`REST route middleware "…" must implement …`.** A class named in `#[Middleware]` does not implement `RestRouteMiddlewareInterface`. The kernel throws this `RuntimeException` before the middleware chain runs, outside the envelope, because it is a wiring bug: fix the class.
+- **A write answers `403 rest_cookie_invalid_nonce`.** The nonce is stale or belongs to another action. Create it with `wp_create_nonce('wp_rest')`.
+- **A write answers `403 csrf_token_mismatch`.** The user was authenticated by a credential that is neither the login cookie with its nonce nor a stateless one (an SSO cookie, for example). Send the `wp_rest` nonce, or confirm the token with `bearerTokenCheck`.
+- **A route answers `500` with `server_error`.** The action threw. The exception is logged through the plugin's logger, the PHP error log by default.
+- **`#[Route]` declares a field WordPress cannot honour.** `host`, `schemes`, `condition`, `options`, `locale`, `format`, `stateless` and `alias` are refused at registration.
 
 ## Reference
 
-- [Routing Surfaces](../../reference/adapters/wordpress/routing-surfaces#rest): both REST registrars, the full authorization order and the authentication seam.
+- [Routing Surfaces](../../reference/adapters/wordpress/routing-surfaces#rest): both REST registrars, the permission callback and the dispatch.
 - [Controller Bases](../../reference/adapters/wordpress/controller-bases#rest-base): `AbstractWpRestController` members.
-- [Routing & Auth Attributes](../../reference/attribute-routing-and-auth-model): the framework's `#[Route]`, `#[Auth]` and `#[Middleware]`.
+- [Routing & Auth Attributes](../../reference/attribute-routing-and-auth-model): the framework's `#[Route]`, `#[Auth]`, `#[Csrf]` and `#[Middleware]`.

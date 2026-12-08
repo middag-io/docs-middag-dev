@@ -4,31 +4,22 @@ title: 'wordpress adapter — Mail'
 
 # Send email through `wp_mail`
 
-**Goal:** send email from your plugin through WordPress's `wp_mail()`, either as framework `Mail` messages or from PHP templates in your plugin, with the active theme as a fallback.
+**Goal:** send email from your plugin with Symfony Mailer, delivered by WordPress's `wp_mail()`, and build messages from PHP templates in your plugin with the active theme as a fallback.
 
 **Prerequisites:**
 
-- A plugin with a kernel and a container ([Getting started](../../tutorials/wordpress/getting-started)).
+- A plugin with a kernel ([Getting started](../../tutorials/wordpress/getting-started)).
 - A site that can deliver mail. `wp_mail()` uses PHP `mail()` unless an SMTP plugin or a `phpmailer_init` hook configures another transport.
+
+You write no binding. The adapter registers `Mail\WpMailTransport` as the mailer transport of the plugin's container, and the framework binds Symfony's `Mailer` over it, so your code depends on `Symfony\Component\Mailer\MailerInterface` and `Symfony\Component\Mime\Email` only.
 
 | Class | Use it for |
 | --- | --- |
-| `Mail\WpMailer` | sending a framework `Mail` through the framework's `MailerInterface` |
-| `Mail\EmailSender` | rendering a PHP template from your plugin or the active theme and sending it |
-| `Mail\EmailTemplate` | rendering one template file yourself |
+| Symfony `MailerInterface` | sending an `Email` |
+| `Mail\WpMailTransport` | the transport underneath: one `wp_mail()` call per message |
+| `Mail\EmailTemplateBuilder` | building an `Email` body from a template of your plugin or the theme |
 
-## 1. Send framework messages with `WpMailer`
-
-Bind `WpMailer` as the framework mailer in `buildContainer()`:
-
-```php
-use Middag\Framework\Mail\Contract\MailerInterface;
-use Middag\WordPress\Mail\WpMailer;
-
-$builder->register(MailerInterface::class, WpMailer::class)->setPublic(true);
-```
-
-Your services depend on `MailerInterface` only:
+## 1. Send a message
 
 ```php
 <?php
@@ -37,55 +28,45 @@ declare(strict_types=1);
 
 namespace Acme\Notes\Mail;
 
-use Middag\Framework\Mail\Contract\MailerInterface;
-use Middag\Framework\Mail\Mail;
+use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mime\Address;
+use Symfony\Component\Mime\Email;
 
-final class NoteMailer
+final readonly class NoteMailer
 {
     public function __construct(
-        private readonly MailerInterface $mailer,
+        private MailerInterface $mailer,
     ) {}
 
     public function sendReminder(string $to, string $title): void
     {
-        $this->mailer->send(new Mail(
-            to: [$to],
-            subject: 'Reminder: ' . $title,
-            body: "Your note \"{$title}\" is still open.",
-            htmlBody: '<p>Your note <strong>' . esc_html($title) . '</strong> is still open.</p>',
-            replyTo: 'Acme Support <support@example.org>',
-        ));
+        $this->mailer->send((new Email())
+            ->from(new Address('notes@example.org', 'Acme Notes'))
+            ->to($to)
+            ->replyTo('support@example.org')
+            ->subject('Reminder: ' . $title)
+            ->text("Your note \"{$title}\" is still open.")
+            ->html('<p>Your note <strong>' . esc_html($title) . '</strong> is still open.</p>'));
     }
 }
 ```
 
-How `WpMailer` maps a `Mail` onto `wp_mail()`:
+How the transport maps an `Email` onto `wp_mail()`:
 
-| `Mail` | `wp_mail()` |
+| `Email` | `wp_mail()` |
 | --- | --- |
-| `to` | the recipient list |
-| `subject` | the subject |
-| `htmlBody` when set, else `body` | the message; an HTML body adds `Content-Type: text/html; charset=UTF-8` |
-| `from`, `replyTo`, `cc`, `bcc` | `From:`, `Reply-To:`, `Cc:` and `Bcc:` headers |
-| `attachments` | the file paths |
+| To, Cc, Bcc | the recipients and the `Cc:` and `Bcc:` headers |
+| From, Reply-To | `From:` and `Reply-To:` headers; Symfony requires a From address |
+| HTML body | the message, with `Content-Type: text/html; charset=UTF-8`; a text body beside it becomes PHPMailer's `AltBody` |
+| text body only | the message, with `Content-Type: text/plain; charset=UTF-8` |
+| other headers (`List-Unsubscribe`, `X-...`) | passed through unchanged |
+| attachments | file paths; an in-memory attachment is written to a temporary file and deleted after the call |
 
-`send()` throws `MiddagInfrastructureException` when `wp_mail()` returns `false`.
+`send()` throws Symfony's `TransportException` when `wp_mail()` returns `false`, with the message of WordPress's `wp_mail_failed` error. Nothing is partly sent: one `wp_mail()` call carries the whole message.
 
-## 2. Send templated email with `EmailSender`
+## 2. Build the body from a template
 
-Bind `EmailSender` with your component context, so it finds the templates in your plugin:
-
-```php
-use Middag\Framework\Kernel\Contract\HostComponentContextInterface;
-use Middag\WordPress\Mail\EmailSender;
-use Symfony\Component\DependencyInjection\Reference;
-
-$builder->register(EmailSender::class)
-    ->setArguments(['$context' => new Reference(HostComponentContextInterface::class)])
-    ->setPublic(true);
-```
-
-Write the template as `templates/emails/note-digest.php` in your plugin. The template receives the data you pass as `$view`, and nothing else:
+`EmailTemplateBuilder` is a service of the plugin's container: inject it. Write the template as `templates/emails/note-digest.php` in your plugin. It receives the data you pass as `$view`, and nothing else:
 
 ```php
 <?php
@@ -95,27 +76,49 @@ Write the template as `templates/emails/note-digest.php` in your plugin. The tem
 <p>You have <?php echo (int) $view['count']; ?> open notes.</p>
 ```
 
-Send it:
+An optional `templates/emails/plain/note-digest.php` beside it gives the text body. Build the `Email`, then set the rest and send it:
 
 ```php
-$sent = $sender->send('joe@example.org', 'Your digest', 'note-digest', ['name' => 'Joe', 'count' => 3]);
+use Middag\WordPress\Mail\EmailTemplateBuilder;
+use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mime\Address;
+
+final readonly class DigestMailer
+{
+    public function __construct(
+        private EmailTemplateBuilder $templates,
+        private MailerInterface $mailer,
+    ) {}
+
+    public function send(string $to, string $name, int $count): void
+    {
+        $email = $this->templates->build('note-digest', ['name' => $name, 'count' => $count])
+            ->from(new Address('notes@example.com', 'Acme Notes'))
+            ->to($to)
+            ->subject('Your digest');
+
+        $this->mailer->send($email);
+    }
+}
 ```
 
-- `send($to, $subject, $templateName, $data = [], $headers = [], $attachments = [])` sends HTML and returns `wp_mail()`'s result. It returns `false`, and logs `Template not found`, when no template matches.
-- The template is looked up in `{basePath}/templates/emails/{name}.php` of your `WpComponentContext`, then in `templates/emails/{name}.php` of the active theme, so a theme can only add templates your plugin does not ship.
-- `sendRaw($to, $subject, $body, $isHtml = true)` sends a body you built yourself; pass `false` for plain text.
-- `sendBulk($recipients, $subject, $templateName, $data)` sends one message per recipient and returns `[email => bool]`.
+- `build(string $template, array $data = []): Email` looks for `{plugin}/templates/emails/{template}.php` first, then for `templates/emails/{template}.php` in the active theme. The name matches `[a-z0-9_-]+(/[a-z0-9_-]+)*`, so `digest/weekly` reads `templates/emails/digest/weekly.php`.
+- A missing template, or a template that throws, throws `MiddagInfrastructureException`. The builder never returns an empty body.
+- Symfony's `Email` needs a From address: without one, `send()` throws before the transport runs. Set it on every message, as above.
+- To send the same template to many people, loop over `send()`: there is no bulk method.
 
 ## What can go wrong
 
-- **`wp_mail() cannot embed "cid:..." parts`.** `WpMailer` throws `MiddagInfrastructureException` for an `Attachment::embedded()` part. Attach the file normally, or use a transport that supports inline parts.
-- **`wp_mail() failed to send "..." to ...`.** `wp_mail()` returned `false`. Hook `wp_mail_failed` to read the `WP_Error` with PHPMailer's reason.
-- **The plain-text body is missing.** When a `Mail` has an `htmlBody`, `WpMailer` sends only the HTML. `wp_mail()` does not build a multipart message.
-- **Every later email has the same sender.** `EmailSender::withFrom($email, $name)` adds `wp_mail_from` and `wp_mail_from_name` filters for the rest of the request, for every plugin. Prefer a `From:` header in `$headers`, or `Mail::$from`.
+- **`TransportException` for an inline part.** `Email::embed()` and inline parts are refused before `wp_mail()` runs, because `wp_mail()` cannot carry them on every supported WordPress version. Attach the file normally, or link the image.
+- **`TransportException` for an address.** An address of From, To, Cc, Bcc or Reply-To that holds a comma, a quote, a bracket (`[]`, `()` or `<>`), a semicolon, a backslash, whitespace or a control character is refused, because `wp_mail()` splits address headers on commas and ignores quoting, so it would add a recipient. More than one From address is refused too.
+- **`TransportException` for a display name.** The From, Reply-To, Cc and Bcc headers are written by the transport, so their names are checked: a name with CR, LF or NUL is refused in any of them, a From name with `<`, `>` or `"` is refused, and a Reply-To, Cc or Bcc name with a comma is refused, because `wp_mail()` splits those headers on commas. A To name is not refused: each To address goes to `wp_mail()` as its own list element, which `wp_mail()` does not split.
+- **`TransportException` for the sender.** `wp_mail()` has no return path, so a `Sender` header or an envelope sender (`Envelope::setSender()`) that differs from the From address is refused.
+- **`TransportException` for a header.** `Return-Path` and any `Resent-*` header are refused, because a `sendmail -t` delivery may take the return path or the recipients from them; so is a header name with characters other than letters, digits and hyphens, and a header whose encoded value spans more than one line.
+- **`TransportException` for an attachment.** The file is not readable, its path contains `..` or a NUL byte, two attachments share a file name, or an in-memory attachment could not be written to a temporary file.
+- **`wp_mail() could not send the message to ...: ...`.** WordPress returned `false`. The exception carries PHPMailer's reason; check the SMTP configuration.
 - **A template variable is undefined.** Templates see only `$view`. Read `$view['name']`, not `$name`.
-- **A template error leaves an empty email.** When the template throws, `EmailTemplate` logs the error and renders an empty string, and `send()` still sends it. Test templates with the data you pass.
 
 ## Reference
 
-- [Bridges are native first](../../reference/adapters/wordpress/#bridges-are-native-first): `WpMailer` and the template lookup.
-- [Configuration & Identity](../../reference/adapters/wordpress/configuration#component-identity): the `basePath()` that `EmailSender` reads.
+- [Bridges are native first](../../reference/adapters/wordpress/#bridges-are-native-first): the mail transport among the other ports.
+- [Configuration & Identity](../../reference/adapters/wordpress/configuration#component-identity): the plugin directory the template builder reads.
