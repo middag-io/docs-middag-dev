@@ -93,7 +93,7 @@ When the step throws, the version stays and the next request runs it again with 
 
 ## 3. Read and write rows
 
-Inject the connection. `dialect()->table()` turns a logical name into the physical one:
+Inject the connection. The record helpers (`insert()`, `update()`, `delete()`, `find()`, `findAll()`) take the logical name and prefix it themselves; raw SQL takes the physical one, from `dialect()->table()`. Never hand a physical name back to a helper or a query builder: it is prefixed again.
 
 ```php
 <?php
@@ -106,13 +106,15 @@ use Middag\Framework\Database\Contract\ConnectionAdapterInterface;
 
 final readonly class NoteStore
 {
+    private const string TABLE = 'note';
+
     public function __construct(
         private ConnectionAdapterInterface $connection,
     ) {}
 
     public function add(int $userId, string $title): int
     {
-        return $this->connection->insert($this->table(), [
+        return $this->connection->insert(self::TABLE, [
             'user_id' => $userId,
             'title' => $title,
             'created_at' => gmdate('Y-m-d H:i:s'),
@@ -138,9 +140,10 @@ final readonly class NoteStore
         );
     }
 
+    /** The physical name, for raw SQL only. */
     private function table(): string
     {
-        return $this->connection->dialect()->table('note');
+        return $this->connection->dialect()->table(self::TABLE);
     }
 }
 ```
@@ -195,9 +198,10 @@ final class NoteRepository extends AbstractRepository
         return array_map(static fn (array $row): Note => Note::fromArray($row), $rows);
     }
 
+    /** The logical name: the query builder writes the physical one. */
     protected function table(): string
     {
-        return $this->connection->dialect()->table('note');
+        return 'note';
     }
 
     protected function mapper(): MapperInterface
@@ -261,6 +265,7 @@ The model's `$table` is the logical name; the query builder resolves the physica
 - **`update() ... requires an "id" element`.** `update()` keys on a column named `id`. WordPress core tables use `ID`: write to them through the WordPress APIs or the [repositories](./repositories).
 - **A `LIKE` query matches too much.** A `%` or `_` in the user's term is a wildcard. Escape the term with `$wpdb->esc_like()` and pass the pattern as a parameter (`'%' . $wpdb->esc_like($term) . '%'`).
 - **A table name is refused.** A logical name is a bare identifier, and the physical name is at most 64 characters.
+- **`Table '...wp_acme_notes_wp_acme_notes_note' doesn't exist`.** A physical name from `dialect()->table()` went back to a record helper, a query builder or a repository's `table()`, which prefixed it again. Give those the logical name (`'note'`); use `dialect()->table()` only inside raw SQL.
 
 ## Reference
 
