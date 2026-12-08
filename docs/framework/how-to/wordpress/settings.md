@@ -189,7 +189,7 @@ Read the values as in step 2, with the same default as the field: the field's de
 ## What can go wrong
 
 - **`LogicException` from `register()`.** The capability key is not in the map, the option group is one of WordPress's own (`general`, `reading`, `options` and the other groups of `options.php`), or a field is named after an option of WordPress (`siteurl`, `default_role`, `users_can_register` and the rest) or of another group. Use your plugin's own group and option names.
-- **`The service "...NotesSettings" cannot be read through Kernel::get()`.** List the class in `hostEntries()`.
+- **`The service "...NotesSettings" cannot be read through Acme\Notes\Core\Kernel::get(): ...`.** List the class in `hostEntries()`.
 - **The page shows no fields, or saving fails with `The ... options page is not in the allowed options list.`** `register()` did not run on that request. Call it on `admin_init`, which also runs on the `options.php` save.
 - **A user who can open the page gets `403`.** The user lacks the mapped capability, or the menu and the page name different keys. Use the same key in `register()`, `addPage()` and the class's `#[Auth]`.
 - **A value outside the choices or the limits is saved.** The default sanitizers do not check a `Select` value against `$options`, and `min` and `max` only limit the browser. Pass a `$sanitizer`.

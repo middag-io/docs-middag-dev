@@ -187,7 +187,13 @@ final readonly class SendDigest implements CommandInterface
   require_once __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php';
   ```
 
-- Anything else fails the container build: a frequency under 60 seconds, or an Action Scheduler schedule without Action Scheduler.
+- Anything else fails the boot, and the PHP error log names the command and the field (`#[RecurringCommand] on "...", field "...": ...`). The refusals are:
+  - a frequency under 60 seconds;
+  - a cron expression or a calendar frequency without Action Scheduler;
+  - `transports`, `from`, `until` or a `jitter` above zero;
+  - a `timezone` other than UTC;
+  - a hashed (`#`) expression, a macro Action Scheduler does not know, an expression with other than five fields, or one Action Scheduler's parser refuses;
+  - the same declaration twice, with the same schedule and arguments.
 - `arguments` passes named constructor arguments to the command, scalars or lists of scalars: `#[RecurringCommand(every: 3600, arguments: ['scope' => 'open'])]`.
 
 ## 5. Add the operator commands
@@ -225,11 +231,11 @@ On multisite each step runs on every site the plugin is on. You write no code fo
 
 ## What can go wrong
 
-- **The plugin is inert after you add a recurring command.** The container build failed: the frequency is under 60 seconds, or the schedule needs Action Scheduler and the site has none. The PHP error log names the command.
-- **`A plugin with a failure table has a schema version of 1 or more.`** Set `schemaVersion` in `WpPluginOptions`.
+- **The plugin is inert after you add a recurring command.** The boot failed on a refusal listed in step 4, for example a frequency under 60 seconds, or a schedule that needs Action Scheduler on a site without it. The PHP error log names the command and the field.
+- **`The schema step creates the failure table: a plugin with a failure table has a schema version of 1 or more.`** `WpPluginOptions` throws it (`InvalidArgumentException`), so the boot fails. Set `schemaVersion` to 1 or more.
 - **Nothing runs on a quiet site.** WP-Cron runs on page loads. On a site with little traffic, or with `DISABLE_WP_CRON`, run it from the system cron (`wp cron event run --due-now`), and run the Action Scheduler queue with `wp action-scheduler run`.
 - **A long handler runs twice.** Action Scheduler marks an action that runs longer than its failure period as failed. Set `action_scheduler_failure_period` above the longest handler, and keep handlers idempotent.
-- **`dispatch()` throws `WpTransportException`.** The message encodes to more than 7936 characters (carry ids, not records), or it was dispatched before Action Scheduler initialised on `init`. Dispatch from `init` or later.
+- **`dispatch()` throws `WpTransportException`.** The action's argument encodes to more than 7936 characters of JSON: the message body and its headers, stamps included, with the envelope fields (carry ids, not records), or it was dispatched before Action Scheduler initialised on `init`. Dispatch from `init` or later.
 - **A message goes to the failure table without running.** Its user stamp is not a WordPress user id above zero.
 - **`wp acme failed` is not a registered command.** `wire()` did not run, because the boot failed, or the `cli_init` callback is missing.
 - **The failure table is missing.** `wp acme doctor` reports it as `failure-table` ([Boot diagnostics](./diagnostics)). Deactivate and activate the plugin to run the schema step.

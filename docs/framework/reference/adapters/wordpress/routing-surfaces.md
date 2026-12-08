@@ -54,7 +54,12 @@ Every surface asks the framework's access gate. The gate reads the action's `#[A
 - **Object id.** The object id of a meta capability is the requirement's `instanceid` option, else the `instanceid` of its capability definition's options, else the declaring `#[Auth]`'s `instanceId`; `0` is a global check. A key that is not listed as object-scoped in the capability map is checked globally only: a declaration that gives it an object id, or a context other than `system`, is denied.
 - **CSRF** is the nonce: `wp_rest` on REST, the route's token id on pages. `#[Csrf(disabled: true)]` turns it off for an action that takes no cookie credential, such as a public webhook.
 
-A refusal is the framework's: `401 unauthorized`, `403 forbidden` or `403 csrf_token_mismatch`.
+A refusal is the framework's: `401 unauthorized`, `403 forbidden` or `403 csrf_token_mismatch`. How it reaches the client depends on the request:
+
+- A JSON client, every REST request among them, gets the framework's error envelope with that status.
+- A browser request in the admin gets the error as an admin notice inside the admin chrome.
+- A browser request on the front gets a minimal page in the style of `wp_die()`, except a `401`: that one is a `302` to `wp_login_url()`, whose `redirect_to` is the path and query the browser requested (a site in a subdirectory comes back to `/blog/orders/42`), never a header value.
+- Every error response is `no-store`.
 
 `Http\Routing\WpRouteAccessReport::rows()` (`Kernel::get(WpRouteAccessReport::class)`) lists the access of every admin, front and REST route registered when it runs. WP-CLI fires no `admin_menu`, so a console that lists the routes calls `scanAnnotations()` first.
 

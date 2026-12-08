@@ -30,13 +30,17 @@ declare(strict_types=1);
 namespace Acme\Notes\WordPress\Hook;
 
 use Acme\Notes\Domain\NoteService;
+use Acme\Notes\WordPress\Controller\NoteActions;
 use Middag\Framework\Kernel\Contract\HookManagerInterface;
 use Middag\Framework\Kernel\Contract\HookRegisterInterface;
+use Middag\WordPress\Http\WpSurface;
+use Middag\WordPress\Security\WpCallbackGate;
 
 final readonly class NoteHooks implements HookRegisterInterface
 {
     public function __construct(
         private NoteService $notes,
+        private WpCallbackGate $gate,
     ) {}
 
     public function register(HookManagerInterface $hooks): void
@@ -57,18 +61,27 @@ final readonly class NoteHooks implements HookRegisterInterface
         return $classes;
     }
 
-    public function openCount(mixed $value = 0): int
+    /**
+     * Domain data leaves the plugin only when the gate grants the domain
+     * action that carries its #[Auth]; otherwise the filter returns its input.
+     */
+    public function openCount(mixed $value = 0): mixed
     {
+        if (!$this->gate->isGranted(NoteActions::class, 'list', WpSurface::Front)) {
+            return $value;
+        }
+
         return \count($this->notes->open());
     }
 }
 ```
 
-You register nothing by hand. Discovery makes every class under your module directories a service, and the kernel calls `register()` on every class that implements `HookRegisterInterface`, once per boot, after the modules boot and before `wire()`.
+You register nothing by hand. Discovery makes every class under your module directories a service, except the ones `exclude` leaves out. Once per boot, after the modules ran `register()` and `boot()`, the kernel calls `register()` on every discovered class that implements `HookRegisterInterface` and that no module lists in its `HOOKS` constant; then it adds the library's own hooks and runs `wire()`. `body_class` returns no domain data, so it needs no gate; `openCount` returns the plugin's data, so it asks `WpCallbackGate` first ([step 5](#_5-gate-a-callback-that-returns-domain-data)).
 
 - The boot runs on `plugins_loaded`, so a hook class can add callbacks to `init`, `admin_init`, `the_content` and every later action. A callback on `plugins_loaded` itself or on an earlier action is too late; add it in the main plugin file.
-- `$hooks` is the plugin's framework hook manager, the string-hook registry behind its hook facade. It is not WordPress: add WordPress hooks with `add_action()` and `add_filter()`.
-- A hook class that a module lists stays off with the module. See [Module Layout](../../reference/module-layout-convention).
+- `$hooks` is the plugin's framework hook manager (`HookManager`), the string-hook registry behind its hook facade. It adds nothing to WordPress: add WordPress hooks with `add_action()` and `add_filter()`.
+- When a later step of the boot fails, the kernel takes back every action, filter and shortcode the plugin's files added since the boot began, the ones of hook classes included.
+- A hook class that a module lists in `HOOKS` is registered by that module's `boot()` instead, so it stays off with the module. See [Module Layout](../../reference/module-layout-convention).
 
 ## 2. Add the entry hooks in the kernel
 
@@ -147,7 +160,7 @@ final readonly class AnnounceNoteCreated
 }
 ```
 
-Dispatch with an injected `Psr\EventDispatcher\EventDispatcherInterface`, or with `Kernel::dispatch($event)` from code outside the container. Keep event classes out of discovery: they are data, not services (exclude `**/Event` in `moduleDirectories()`).
+Dispatch with an injected `Psr\EventDispatcher\EventDispatcherInterface`, or with `Kernel::dispatch($event)` from code outside the container. Keep event classes out of discovery: they are data, not services. A row's `exclude` in `moduleDirectories()` replaces the default globs, so keep them: `'exclude' => [...ServiceDiscovery::DEFAULT_EXCLUDE, '**/Event']`.
 
 ## 5. Gate a callback that returns domain data
 
@@ -158,7 +171,7 @@ A shortcode, an `admin_post_*` or `wp_ajax_*` handler, or a filter that returns 
 - **A hook class never runs.** It is outside the module directories, excluded from discovery, or listed by a module that is off. Check `moduleDirectories()`.
 - **The plugin is inert after you add a hook class.** The container cannot build it: a constructor argument has no service. The PHP error log names the class.
 - **A callback never fires.** It was added to an action that already ran. Hook classes and `wire()` run during `plugins_loaded`.
-- **`The service "..." cannot be read through Kernel::get()`.** A callback in `wire()` reads one of your services by id. Inject it into a hook class instead, or list the id in `hostEntries()`.
+- **`The service "..." cannot be read through ...\Kernel::get(): it reads only facade accessors and ids tagged ...`.** A callback in `wire()` reads one of your services by id. Inject it into a hook class instead, or list the id in `hostEntries()`.
 - **Another plugin does not hear your event.** It listens under the wrong prefix. The prefix is your component name and a slash: `acme-notes/`.
 
 ## Reference

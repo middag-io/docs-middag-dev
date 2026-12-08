@@ -70,7 +70,7 @@ You write no `dbDelta()` call and no activation code for the schema. `WpSchemaUp
 
 It renders each table in the form `dbDelta()` parses, takes a lock so two requests never run it at once, and stores the version in the option `acme_notes_schema_version` last, so a failed run is retried on the next request.
 
-To change the schema, edit the attributes and raise `schemaVersion`. The upgrade is additive: a new table, column or index is applied, and a change of an existing column's type or default throws `MiddagPersistenceException` instead of running. Deactivation keeps the tables, and so does uninstall: remove them in `onUninstall()` if the plugin keeps no data ([Lifecycle](../../reference/adapters/wordpress/configuration#lifecycle)).
+To change the schema, edit the attributes and raise `schemaVersion`. The upgrade is additive: a new table, column or index is applied. Before anything is applied, every existing table is compared with its declaration: a change of an existing column's type or default throws `MiddagPersistenceException` naming the column, even when nothing is added beside it, and the stored version stays where it was, so the next request fails the same way. Deactivation keeps the tables, and so does uninstall: remove them in `onUninstall()` if the plugin keeps no data ([Lifecycle](../../reference/adapters/wordpress/configuration#lifecycle)).
 
 ## 3. Read and write rows
 
@@ -136,7 +136,7 @@ final readonly class NoteStore
 | `execute($sql, $params)` | any statement; returns the affected row count |
 | `transaction($work)` | runs `$work` in a transaction; rolls back and rethrows when it throws |
 
-Parameters are bound through `$wpdb->prepare()`; use named placeholders (`:user`) or positional `?`, never both in one statement. A failed statement throws `WordPressDatabaseException`. Only values are bound: never build a table or column name from request data. The framework's `TransactionManagerInterface` is bound too, for services that only open transactions.
+Parameters are bound by the adapter itself, not by `$wpdb->prepare()`: each `?` or `:name` placeholder is replaced by an SQL literal it writes. A string is quoted and escaped with the connection charset (`$wpdb->_real_escape()`), an int, a float, a bool (`1`/`0`) and `null` (`NULL`) are written bare, and any other type is refused. Use named placeholders (`:user`) or positional `?`, never both in one statement. A failed statement throws `WordPressDatabaseException`. Only values are bound: never build a table or column name from request data. The framework's `TransactionManagerInterface` is bound too, for services that only open transactions.
 
 ## 4. Write a repository
 
@@ -233,13 +233,14 @@ The model's `$table` is the logical name; the query builder resolves the physica
 | `RowLock` | yes, `SELECT ... FOR UPDATE` |
 | `JsonWhere` | yes |
 | `Streaming`, `Returning`, `SchemaDiff` | no |
+| `UpdateLimit` | no: the adapter does not claim it, so the query builder's `update()` ignores a limit |
 
 ## What can go wrong
 
 - **The table is not created.** `schemaVersion` is `0`, or the class is not in `schemaClasses()`. Raise the version and reload: the boot applies it.
-- **`MiddagPersistenceException` about a changed type or default.** The upgrade never alters an existing column. Add a new column instead, or run the change yourself in a step of your own.
+- **`MiddagPersistenceException` about a changed type or default.** The upgrade never alters an existing column, and the plugin fails to boot until the declaration and the table agree. Revert the attribute, add a new column instead, or run the change yourself in an upgrade step of your own.
 - **`update() ... requires an "id" element`.** `update()` keys on a column named `id`. WordPress core tables use `ID`: write to them through the WordPress APIs or the [repositories](./repositories).
-- **A `LIKE` query returns nothing.** `$wpdb->prepare()` reads a literal `%` in the SQL as part of a placeholder. Pass the pattern as a parameter (`'%' . $wpdb->esc_like($term) . '%'`).
+- **A `LIKE` query matches too much.** A `%` or `_` in the user's term is a wildcard. Escape the term with `$wpdb->esc_like()` and pass the pattern as a parameter (`'%' . $wpdb->esc_like($term) . '%'`).
 - **A table name is refused.** A logical name is a bare identifier, and the physical name is at most 64 characters.
 
 ## Reference

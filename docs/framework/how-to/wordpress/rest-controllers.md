@@ -197,9 +197,26 @@ How the gate reads `#[Auth]`:
 - **Opt out in the controller's own body.** `#[Auth(login: false)]` on an action opens it, as `status()` does.
 - **Name a capability.** A route that requires login and names no capability fails the container build. There is no "any logged-in user" route.
 
-The keys are domain keys of your capability map; WordPress checks the mapped capability with `current_user_can()`, never a role. Grant the capabilities on activation, from the same registrar whose `declared()` list feeds the map:
+The keys are domain keys of your capability map; WordPress checks the mapped capability with `current_user_can()`, never a role. A key the map does not hold is denied at runtime with `403`, and the PHP error log gets a `warning` that names it; the build does not catch it. Declare the map in `plugin()`, and grant the capabilities on activation from the same registrar whose `declared()` list feeds the map:
 
 ```php
+use Middag\WordPress\Runtime\WpPluginOptions;
+use Middag\WordPress\Security\CapabilityRegistrar;
+use Middag\WordPress\Security\WpCapabilityMap;
+
+protected static function plugin(): WpPluginOptions
+{
+    return new WpPluginOptions(
+        pluginFile: \dirname(__DIR__, 2) . '/acme-notes.php',
+        componentName: 'acme-notes',
+        tablePrefix: 'acme_notes_',
+        capabilities: new WpCapabilityMap(
+            ['notes.view' => 'acme_notes_view', 'notes.manage' => 'acme_notes_manage'],
+            self::capabilities()->declared(),
+        ),
+    );
+}
+
 private static function capabilities(): CapabilityRegistrar
 {
     return new CapabilityRegistrar([
@@ -221,7 +238,7 @@ protected static function onDeactivate(): void
 
 ### Check a capability on one object
 
-To check a WordPress meta capability on the object named in the URL, list the key as object-scoped in the map (the third argument of `WpCapabilityMap`) and give the object id through a capability requirement's `instanceid` option or the `#[Auth]`'s `instanceId`. A key that is not object-scoped is always checked globally. For a check that depends on data you load in the action, load it and answer `403` yourself.
+To check a WordPress meta capability on one object, list the key as object-scoped in the map (the third argument of `WpCapabilityMap`) and give the object id through a capability requirement's `instanceid` option or the `#[Auth]`'s `instanceId`. That id is fixed where it is declared: the gate never reads it from the URL, and `0` checks the capability globally. A key that is not object-scoped is checked globally, and a requirement that gives it a scope (a context other than `system`, or an instance id) is denied. For the object named in the URL, load it in the action, check `current_user_can($capability, $id)` and answer `403` yourself.
 
 ## 5. Call a route from the browser
 
@@ -291,7 +308,8 @@ A preflight to such a route is answered before the gate decides.
 
 ## What can go wrong
 
-- **The plugin is inert after you add a route.** The container build failed, usually because a route requires login and names no capability, or names a key the map does not hold. The PHP error log names the action.
+- **The plugin is inert after you add a route.** The container build failed, usually because a route requires login and names no capability. The PHP error log names the action.
+- **A route answers `403` for everyone.** Its `#[Auth]` names a key the capability map does not hold. The PHP error log has a `warning` that names the key.
 - **`The REST controller "..." must be a service ... tagged "middag.rest_controller"`.** An attribute-routed controller is not tagged, or a listed controller is excluded from discovery. Tag it in `services()` as in step 2.
 - **The routes answer `404` with `rest_no_route`.** `wire()` did not add the controller, or the kernel did not boot. Check the `rest_api_init` callback and the `plugins_loaded` action.
 - **An administrator gets `403`.** The administrator role lacks the mapped capability. Grant it in `onActivate()` and reactivate the plugin.

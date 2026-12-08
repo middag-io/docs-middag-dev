@@ -398,7 +398,7 @@ A logged-in user without `acme_hello_read` gets `403 forbidden`. An administrato
 - **`Class "Acme\Hello\Core\Kernel" not found`.** The autoloader does not know your namespace. Check the `autoload` block in `composer.json` and run `composer dump-autoload`.
 - **The plugin does nothing and an administrator notice says it is inactive.** The boot failed. A boot failure is kept: the plugin stays inert for the request instead of breaking the site, and the cause is in the PHP error log. A common one is a REST route that requires login and declares no capability. Fix it and reload.
 - **The route answers `404` with `rest_no_route`.** The kernel did not boot, or `wire()` did not add the controller. Check the `plugins_loaded` action in `acme-hello.php`.
-- **`The service "..." cannot be read through Kernel::get()`.** You read one of your own services by id. Inject it into the class that needs it, or list its id in `hostEntries()`.
+- **`The service "..." cannot be read through ...\Kernel::get(): it reads only facade accessors and ids tagged ...`.** You read one of your own services by id. Inject it into the class that needs it, or list its id in `hostEntries()`.
 - **An administrator gets `403`.** The capability was not granted: the plugin was active before you added `onActivate()`. Deactivate and activate it again.
 - **Permalinks are plain.** `/wp-json/` needs pretty permalinks. Without them, call `https://example.test/?rest_route=/acme-hello/v1/hello`.
 

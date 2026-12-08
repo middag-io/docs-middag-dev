@@ -38,10 +38,16 @@ The platform rules behind these values are in [Platform](/libraries/reference/pl
 
 - Support covers the types tagged `@api` only. Anything tagged `@internal` may change in any release, and a type with neither tag counts as `@internal`. There is no third tier.
 - [`API-STABILITY.md`](https://github.com/middag-io/middag-php-wordpress/blob/main/API-STABILITY.md) in the repository lists every `@api` type by namespace and points to [Versioning and compatibility](/libraries/reference/versioning-and-compatibility#supported-surface) for the support rules.
-- The `@api` surface is what a plugin codes against: the base kernel `Runtime\WpKernel`, `Runtime\WpPluginOptions` and `Runtime\Contract\PluginUninstallInterface`; the REST, admin and front routing (`Http\Contract\RestControllerInterface`, `Http\Routing\*`, `Admin\*`, `Http\WpRestKernel`) and the two controller bases; the security pieces (`Security\WpCapabilityMap`, `CapabilityRegistrar`, `WpCallbackGate`, `WpNonceVerifier` and the capability enums); the messenger transports and the operator commands (`Bus\*`); the schema chain (`Database\Schema\*`, `Database\WpTableNames`) and the connection adapter; the `Domain` repositories and DTOs and `Persistence\PostQueryBuilder`; the `Settings` and `Definition` builders; the mail transport and template builder; the [boot diagnostics](#boot-diagnostics); the adapter exceptions; and the `@api` classes of the [support layer](#support-layer).
-- `Runtime\WpKernel`, `Http\Controller\AbstractWpController` and `Http\Controller\AbstractWpRestController` are the extension points: their overridable signatures change only in a MAJOR. The other `@api` classes are `final`: call and instantiate them, do not extend them.
-- Parameter names of `@api` methods are part of the contract, because callers may pass named arguments.
+- The `@api` surface is what a plugin codes against, listed type by type in [The public surface](https://github.com/middag-io/middag-php-wordpress/blob/main/API-STABILITY.md#the-public-surface). A plugin starts from the base kernel `Runtime\WpKernel`, `Runtime\WpPluginOptions` and `Runtime\Contract\PluginUninstallInterface`, the two controller bases, `Security\WpCapabilityMap` and `Security\CapabilityRegistrar`. A namespace can hold `@internal` types beside its `@api` ones, so read the tag of each type, not of its namespace.
 - To depend on an `@internal` type, open an issue to have it promoted to `@api`; promotion is an additive change for a MINOR.
+
+The rules for extending, from [Extending](https://github.com/middag-io/middag-php-wordpress/blob/main/API-STABILITY.md#extending):
+
+- **Using never breaks in a MINOR.** Calling, instantiating, type-hinting and catching an `@api` type keep working across MINOR and PATCH releases.
+- **Implementing and extending bind both sides.** For an `@api` interface, or an `@api` class that is open to extension, a new method or a new parameter on an overridable method (even an optional one) is a **MAJOR** change. A new optional parameter is a MINOR change only on a `final` class, its constructor included.
+- **Extension points carry the full promise.** The classes open to extension are the bases extended in production by the WordPress plugins built on the adapter, `Http\Controller\AbstractWpController` and `Http\Controller\AbstractWpRestController`. Their overridable signatures change only in a MAJOR. `Runtime\WpKernel` is extended too, by the plugin's `final class Kernel`, and is `@api`: its public and protected members change only in a MAJOR.
+- **The host wrappers are a second tier.** The other `@api` classes of `Support`, `Domain` and `Settings`, the wrappers and value objects over a WordPress API, are `final`. Call and instantiate them; do not extend them. Their signatures may change in a MINOR when WordPress changes the API they wrap.
+- **Parameter names.** Parameter names of `@api` methods are part of the contract: callers may pass named arguments, so renaming a parameter is a breaking change. The one exception is a parameter its docblock marks as an internal test seam (the last three of `Http\Session\WpSessionStorage`'s constructor; `$sapi` of `Http\WpResponseEmitter` and `Http\WpRestKernel`; `$end` of `Admin\AdminRouteRegistrar` and `Http\Routing\PublicRouteRegistrar`): it may change in a MINOR, and a plugin leaves it at its default.
 
 ## Changelog, decisions and help
 
@@ -109,7 +115,7 @@ Those eight are `@api`. The other classes of `src/Support/` are `@internal`: the
 
 The bus is Symfony Messenger. A plugin declares its transports in `messengerOptions()`:
 
-- **`wp-action-scheduler://default`** queues each message as one Action Scheduler action on the hook `<component>_messenger_envelope`, in the group `<component>`. Without Action Scheduler on the site it falls back to WP-Cron single events, each with a lease that redelivers it when its run dies. A message is JSON of at most 7936 characters; no PHP serialization is written or read.
+- **`wp-action-scheduler://default`** queues each message as one Action Scheduler action on the hook `<component>_messenger_envelope`, in the group `<component>`. Without Action Scheduler on the site it falls back to WP-Cron single events, each with a lease that redelivers it when its run dies. The action's whole argument, encoded as JSON, is at most 7936 characters: the encoded message body and its headers (stamps included) with the envelope's id, origin, transport and redelivery count, which leaves room for a redelivery copy within the 8000 characters Action Scheduler stores. No PHP serialization is written or read.
 - **`wp-failure://default?table=<tablePrefix>messenger_failures`** is the durable failure transport, a table the schema step creates when `WpPluginOptions::$failureTable` is `true`. The container build fails when a host transport has no durable failure transport.
 - A queued command implements the framework's `CommandInterface` (`toPayload()`, `fromPayload()`). It runs as the user who dispatched it, or with no user when it was dispatched from WP-Cron, WP-CLI or a queue runner.
 - `#[RecurringCommand]` with a fixed frequency of 60 seconds or more runs on WP-Cron. A cron expression or a calendar frequency runs on Action Scheduler and needs the `woocommerce/action-scheduler` package loaded before `plugins_loaded`.
@@ -133,7 +139,7 @@ Payments, webhooks and store integrations are not in this adapter.
 - **`Database\WpdbConnectionAdapter`** (`@api`) is the only object that knows `$wpdb`. Everything above it (query builders, repositories, models) depends on the framework's `ConnectionAdapterInterface`. Rows come back as associative arrays.
 - **`Database\WpTableNames`** (`@api`) maps a logical table name to `$wpdb->prefix . <tablePrefix> . <name>`, read on each call so it follows `switch_to_blog()`. The dialect's `table()` and the schema chain use it, so they agree on one physical name. A name that is not a bare identifier is refused.
 - **`Database\WpdbSqlDialect`** (`@api`) is MySQL and MariaDB.
-- **Schema.** The plugin's tables are declared with the framework's schema attributes on the classes of `schemaClasses()` and applied through `dbDelta()` by `Database\Schema\WpSchemaUpgrader`, at activation and at boot, when the stored version is behind `WpPluginOptions::$schemaVersion`. The upgrade is additive: a type or default change of an existing column throws instead of running ([Persistence](../../../how-to/wordpress/persistence)).
+- **Schema.** The plugin's tables are declared with the framework's schema attributes on the classes of `schemaClasses()` and applied through `dbDelta()` by `Database\Schema\WpSchemaUpgrader`, at activation and at boot, when the stored version is behind `WpPluginOptions::$schemaVersion`. The upgrade is additive and fails closed: a type or default change of an existing column throws before anything is applied, even when nothing else changes, and the stored version does not advance ([Persistence](../../../how-to/wordpress/persistence)).
 - **Capabilities reported by `supports()`:**
 
 | `Capability` | Reported | Why |
@@ -143,6 +149,7 @@ Payments, webhooks and store integrations are not in this adapter.
 | `Upsert` | yes | `INSERT ... ON DUPLICATE KEY UPDATE` |
 | `RowLock` | yes | InnoDB `SELECT ... FOR UPDATE` |
 | `Streaming`, `Returning`, `SchemaDiff` | no | results are buffered; MySQL has no `RETURNING`; WordPress owns its schema through `dbDelta()` |
+| `UpdateLimit` | no | not claimed by the adapter, though MySQL and MariaDB accept `UPDATE ... LIMIT`; the query builder's `update()` then ignores a limit |
 
 - **Native content.** `Domain\Post\PostRepository`, `PostMetaRepository`, `Domain\User\UserRepository` and `UserMeta` cover posts, post meta, users and user meta; `Persistence\PostQueryBuilder` builds `WP_Query` reads ([Repositories](../../../how-to/wordpress/repositories)).
 

@@ -81,6 +81,7 @@ An optional `templates/emails/plain/note-digest.php` beside it gives the text bo
 ```php
 use Middag\WordPress\Mail\EmailTemplateBuilder;
 use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mime\Address;
 
 final readonly class DigestMailer
 {
@@ -92,6 +93,7 @@ final readonly class DigestMailer
     public function send(string $to, string $name, int $count): void
     {
         $email = $this->templates->build('note-digest', ['name' => $name, 'count' => $count])
+            ->from(new Address('notes@example.com', 'Acme Notes'))
             ->to($to)
             ->subject('Your digest');
 
@@ -102,15 +104,18 @@ final readonly class DigestMailer
 
 - `build(string $template, array $data = []): Email` looks for `{plugin}/templates/emails/{template}.php` first, then for `templates/emails/{template}.php` in the active theme. The name matches `[a-z0-9_-]+(/[a-z0-9_-]+)*`, so `digest/weekly` reads `templates/emails/digest/weekly.php`.
 - A missing template, or a template that throws, throws `MiddagInfrastructureException`. The builder never returns an empty body.
+- Symfony's `Email` needs a From address: without one, `send()` throws before the transport runs. Set it on every message, as above.
 - To send the same template to many people, loop over `send()`: there is no bulk method.
 
 ## What can go wrong
 
 - **`TransportException` for an inline part.** `Email::embed()` and inline parts are refused before `wp_mail()` runs, because `wp_mail()` cannot carry them on every supported WordPress version. Attach the file normally, or link the image.
-- **`TransportException` for an address.** An address with a comma, a quote, brackets, a semicolon, a backslash or whitespace in it is refused, because `wp_mail()` splits address headers on commas and would add a recipient. So is a From display name with `<`, `>` or `"`, and more than one From address.
-- **`TransportException` for a header.** `Return-Path`, any `Resent-*` header, a `Sender` that differs from From, and a header name with characters other than letters, digits and hyphens are refused.
-- **`TransportException` for an attachment.** The file is not readable, its path contains `..`, or two attachments share a file name.
-- **`wp_mail() ... failed`.** WordPress returned `false`. The exception carries PHPMailer's reason; check the SMTP configuration.
+- **`TransportException` for an address.** An address of From, To, Cc, Bcc or Reply-To that holds a comma, a quote, a bracket (`[]`, `()` or `<>`), a semicolon, a backslash, whitespace or a control character is refused, because `wp_mail()` splits address headers on commas and ignores quoting, so it would add a recipient. More than one From address is refused too.
+- **`TransportException` for a display name.** A name with CR, LF or NUL is refused in every header; a From name with `<`, `>` or `"`, and a Reply-To, Cc or Bcc name with a comma, are refused.
+- **`TransportException` for the sender.** `wp_mail()` has no return path, so a `Sender` header or an envelope sender (`Envelope::setSender()`) that differs from the From address is refused.
+- **`TransportException` for a header.** `Return-Path` and any `Resent-*` header are refused, because a `sendmail -t` delivery may take the return path or the recipients from them; so is a header name with characters other than letters, digits and hyphens, and a header whose encoded value spans more than one line.
+- **`TransportException` for an attachment.** The file is not readable, its path contains `..` or a NUL byte, two attachments share a file name, or an in-memory attachment could not be written to a temporary file.
+- **`wp_mail() could not send the message to ...: ...`.** WordPress returned `false`. The exception carries PHPMailer's reason; check the SMTP configuration.
 - **A template variable is undefined.** Templates see only `$view`. Read `$view['name']`, not `$name`.
 
 ## Reference
