@@ -87,7 +87,7 @@ A type with no stability tag is `@internal`. The capability answers of each port
 | Cache | `cache.app` is a Symfony cache adapter over the object cache, or transients without a persistent one, in the plugin's own group. | The site configures the object cache. |
 | Mail transport | A Symfony mailer transport over `wp_mail()` that refuses inline parts, unsafe addresses and headers, and `Return-Path`/`Resent-*`, before anything is sent. | `wp_mail()` cannot express them on every supported WordPress version. |
 | Messenger | Transports over Action Scheduler (WP-Cron single events without it) and a failure table; the action's whole argument, the encoded message body and headers (stamps included) with the envelope fields, is at most 7936 characters of JSON. | Action Scheduler stores 8000 characters per action. |
-| Recurring commands | `#[RecurringCommand]` with a fixed frequency of 60 seconds or more runs on WP-Cron; a cron expression or a calendar frequency needs Action Scheduler; anything else fails the build. | WP-Cron runs intervals only. |
+| Recurring commands | `#[RecurringCommand]` with a fixed frequency of 60 seconds or more runs on WP-Cron; a cron expression or a calendar frequency needs Action Scheduler; anything else fails the boot. | WP-Cron runs intervals only. |
 | Facade slot | A plugin's facade base declares its own slot with `facadeSlot()`; the default slot is refused at boot. | Several plugins share one PHP process. |
 | Container | Every service is private; `Kernel::get()` reads only facade accessors and the ids the plugin lists in `hostEntries()`. The compiled container is dumped under uploads, keyed by the site's salt. | WordPress callbacks reach the container by id; several plugins share one process. |
 
