@@ -76,7 +76,22 @@ A type with no stability tag is `@internal`. The capability answers of each port
 
 ## WordPress adapter
 
-`middag-io/wordpress`: pending — filled by the WordPress adapter docs batch.
+`middag-io/wordpress` runs the framework's Symfony kernel inside WordPress. Where Symfony's grammar and WordPress's collide, a Symfony piece behaves as in Symfony and a WordPress API behaves as in WordPress. The differences below are host exceptions, each with its reason.
+
+| Exception | What differs | Why |
+| --------- | ------------ | --- |
+| REST entry | A REST route is registered with `register_rest_route()` through `WpRestKernel`; its permission callback is the framework gate and its response goes back to WordPress as a `WP_REST_Response`. `#[Route]` fields WordPress cannot honour (`host`, `schemes`, `condition`, `options`, `locale`, `format`, `stateless`, `alias`) are refused. | WordPress matches and serves REST routes itself. |
+| Admin entry | The admin page is matched and emitted on `admin_init`; a `200` HTML page is printed inside the admin shell. | WordPress owns the admin shell. |
+| Front entry | A front route runs only when WordPress matched its rewrite rule; front routes need pretty permalinks. | WordPress parses the front request. |
+| Session | The Symfony `Session` over a record tied to WordPress's session token: no regenerate. | WordPress rotates its own token at login and logout. |
+| Cache | `cache.app` is a Symfony cache adapter over the object cache, or transients without a persistent one, in the plugin's own group. | The site configures the object cache. |
+| Mail transport | A Symfony mailer transport over `wp_mail()` that refuses inline parts, unsafe addresses and headers, and `Return-Path`/`Resent-*`, before anything is sent. | `wp_mail()` cannot express them on every supported WordPress version. |
+| Messenger | Transports over Action Scheduler (WP-Cron single events without it) and a failure table; a message is at most 7936 characters of JSON. | Action Scheduler stores 8000 characters per action. |
+| Recurring commands | `#[RecurringCommand]` with a fixed frequency of 60 seconds or more runs on WP-Cron; a cron expression or a calendar frequency needs Action Scheduler; anything else fails the build. | WP-Cron runs intervals only. |
+| Facade slot | A plugin's facade base declares its own slot with `facadeSlot()`; the default slot is refused at boot. | Several plugins share one PHP process. |
+| Container | Every service is private; `Kernel::get()` reads only facade accessors and the ids the plugin lists in `hostEntries()`. The compiled container is dumped under uploads, keyed by the site's salt. | WordPress callbacks reach the container by id; several plugins share one process. |
+
+A type with no stability tag is `@internal`. The capability answers of each port are in [Adapter capabilities](./adapter-capabilities#wordpress-adapter).
 
 ## Demo application
 

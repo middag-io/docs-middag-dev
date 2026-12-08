@@ -55,7 +55,7 @@ Which ports each library defines or implements, and how a host adapter binds the
 
 The framework runs each kit class against its own defaults in CI, and an adapter release is cut only when its subclasses pass.
 
-**One kernel per product.** A product is the unit with its own composition root. On Moodle and WordPress, each product boots its own kernel, container, facade slot, Model slot and component context, and injects its own `HostComponentContextInterface`. The default slots serve the standalone runtime only. See [FW-016](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-016-statics-as-a-bounded-exception.md).
+**One kernel per plugin.** A plugin is the unit with its own composition root. On Moodle and WordPress, each plugin boots its own kernel, container, facade slot, Model slot and component context, and injects its own `HostComponentContextInterface`. The default slots serve the standalone runtime only. See [FW-016](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-016-statics-as-a-bounded-exception.md).
 
 ## Moodle adapter
 
@@ -73,7 +73,16 @@ The framework runs each kit class against its own defaults in CI, and an adapter
 
 ## WordPress adapter
 
-`middag-io/wordpress`: pending — filled by the WordPress adapter docs batch.
+`middag-io/wordpress` defines no framework port: it implements the framework's contracts on WordPress's APIs, and a Symfony contract is the port wherever one fits. Every type carries `@api` or `@internal`; a type with no tag is `@internal`. The normative list is [`API-STABILITY.md`](https://github.com/middag-io/middag-php-wordpress/blob/main/API-STABILITY.md#the-public-surface).
+
+| Class | What the WordPress adapter does | Promise here |
+| ----- | ------------------------------- | ------------ |
+| A | Implements the common ports on WordPress: bootstrap (`WpBootstrap`), config (`WpConfigResolver`), connection and dialect over `$wpdb`, version tracker (a `wp_options` row), protected filesystem under uploads, authenticator and capability checker over the plugin's `WpCapabilityMap`, nonce verifier (`wp_rest` and route tokens), response emitter, mail transport (`wp_mail()`), cache adapter (object cache or transients), translator (`__()`), the HTTP client (the framework's guarded client with a WordPress destination guard) and the user context. | `@api`. |
+| B | Implements the host-side ports: host event bridge (native `do_action()` under `{component}/`), condition compiler, schema builder (`dbDelta()`), transaction manager, component-name resolver, the host kernel (`WpKernel`) and the facade loader, and host session storage. | `@api`. |
+| C | The standalone services are not reimplemented: WordPress already owns login, passwords and its auth cookie. The Messenger transports are Action Scheduler with a WP-Cron fallback (`wp-action-scheduler://`) and a failure table (`wp-failure://`). | `@api`. |
+| D | Host-specific concepts: `Http\Contract\RouterInterface`, the controller bases, the REST, admin and front registrars, `Security\WpCapabilityMap` and `WpCallbackGate`, the settings and definition builders, the privacy contracts and the `Domain` repositories. | `@api` of this adapter; no portability promise. |
+
+**One kernel per plugin.** Each WordPress plugin built on the adapter declares `final class Kernel extends \Middag\WordPress\Runtime\WpKernel` and returns its values from `plugin()` as a `WpPluginOptions`; the base keeps one instance per plugin class, so two plugins on one site never share a container, a facade slot, a Model slot, a REST namespace or a hook prefix. See [WP-011](https://github.com/middag-io/middag-php-wordpress/blob/main/docs/decisions/WP-011-runtime-container-events-and-facades.md) and [Configuration & Identity](/framework/reference/adapters/wordpress/configuration).
 
 ## Demo application
 

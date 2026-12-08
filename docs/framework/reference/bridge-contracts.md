@@ -33,23 +33,23 @@ Adapter class names verified against `middag-php-moodle/main@6aae04d` and `midda
 | `ConfigResolverInterface` | `Kernel/Contract/` — `EnvConfigResolver` | `MoodleConfigResolver` | `WpConfigResolver` |
 | `HostComponentContextInterface` | `Kernel/Contract/` — no default: the host provides the neutral component identity (`componentName`/`assetVersion`/`basePath`); optional process-wide slot `Kernel/HostContext` | `MoodleHostContext` | `WpComponentContext` (injected, never through `HostContext`; see below) |
 | `MaintenanceGateInterface` | `Kernel/Contract/` — `NullMaintenanceGate` | `MoodleMaintenanceGate` (`$CFG->upgraderunning`, `during_initial_install()`) | `WpMaintenanceGate` (`wp_is_maintenance_mode()`) |
-| `HookManagerInterface` | `Kernel/Contract/` — `HookManager`, bound by the consumer | — (`MoodleHostEventBridge` consumes the bound manager) | — (host events go to native WordPress hooks) |
-| `ComponentNameResolverInterface` | `Kernel/Contract/` — no default | `MoodleComponentNameResolver` | — |
-| `HostEventBridgeInterface` | `Kernel/Contract/` — `@api`, no default | `MoodleHostEventBridge` (delegates to `HookManager`) | `WpHostEventBridge` (native `do_action`, configurable prefix, default `middaglib/`; see [neutral defaults](./adapters/wordpress/configuration#neutral-defaults)) |
+| `HookManagerInterface` | `Kernel/Contract/` — `HookManager`, bound by the consumer | — (`MoodleHostEventBridge` consumes the bound manager) | `HookManager`, bound by `WpBootstrap` (the string-hook registry behind the plugin's hook facade; host events still go to native WordPress hooks) |
+| `ComponentNameResolverInterface` | `Kernel/Contract/` — no default | `MoodleComponentNameResolver` | `WpComponentNameResolver` |
+| `HostEventBridgeInterface` | `Kernel/Contract/` — `@api`, no default | `MoodleHostEventBridge` (delegates to `HookManager`) | `WpHostEventBridge` (native `do_action`; `WpBootstrap` binds the prefix `{component}/`, the class default is `middaglib/`; see [neutral defaults](./adapters/wordpress/configuration#neutral-defaults)) |
 | `ConnectionAdapterInterface` | `Database/Contract/` — `PdoConnectionAdapter` | `MoodleConnectionAdapter` | `WpdbConnectionAdapter` |
 | `SqlDialectInterface` | `Database/Contract/` — `StandardSqlDialect`, `MysqlSqlDialect`, `PrefixingSqlDialect` | `MoodleSqlDialect` | `WpdbSqlDialect` |
-| `SchemaBuilderAdapterInterface` | `Database/Contract/` — `DbalSchemaBuilderAdapter`, `MysqlSchemaBuilderAdapter`, `SqliteSchemaBuilderAdapter` | `XmldbSchemaAdapter` | — (WordPress owns its schema through `dbDelta()`) |
+| `SchemaBuilderAdapterInterface` | `Database/Contract/` — `DbalSchemaBuilderAdapter`, `MysqlSchemaBuilderAdapter`, `SqliteSchemaBuilderAdapter` | `XmldbSchemaAdapter` | `WpDbDeltaSchemaBuilderAdapter` (additive, through `dbDelta()`; built by `WpSchemaUpgrader`, not bound in the container) |
 | `VersionTrackerInterface` | `Database/Contract/` — `MysqlVersionTracker` | `VersionTracker` | `VersionTracker` |
 | `SignalDispatcherInterface` | `Bus/Contract/` — no default; a host adapter or a downstream package fulfils it | — | — |
 | `ConditionCompilerInterface` | `Persistence/Contract/` — no default; the host binds it | `SqlGenerator` | `WpdbConditionCompiler` |
-| `TransactionManagerInterface` | `Database/Contract/` — no default | `TransactionManager` | — |
+| `TransactionManagerInterface` | `Database/Contract/` — no default | `TransactionManager` | `WpTransactionManager` |
 | `UserContextResolverInterface` | `Bus/Contract/` — `NullUserContextResolver`; `SessionUserContextResolver` for session-based standalone apps | `MoodleUserContext` | `WpUserContext` |
 | `FormRendererInterface` | `middag-io/ui` — framework provides `InertiaRenderer` | `MformRenderer` | — (framework `InertiaRenderer`) |
 | `TranslatorInterface` | `Translation/Contract/` — `FallbackTranslator` | `MoodleTranslator` | `WpTranslator` |
-| `MailerInterface` | `Mail/Contract/` — `NullMailer` (discards) | `MoodleMailer` (`email_to_user`) | `WpMailer` (`wp_mail`) |
-| `FilesystemInterface` | `Filesystem/Contract/` — `LocalFilesystem`; `FlysystemFilesystem` with `league/flysystem` | `MoodledataFilesystem` | `WpUploadsFilesystem` |
+| `MailerInterface` | `Mail/Contract/` — `NullMailer` (discards) | `MoodleMailer` (`email_to_user`) | — (the framework binds Symfony's `Mailer` over the `WpMailTransport` transport, `wp_mail()`) |
+| `FilesystemInterface` | `Filesystem/Contract/` — `LocalFilesystem`; `FlysystemFilesystem` with `league/flysystem` | `MoodledataFilesystem` | `WpPrivateFilesystem` (protected directory under uploads) |
 | `PasswordHasherInterface` | `Security/Contract/` — `NativePasswordHasher` | — | — |
-| `ActorResolverInterface`, `OriginResolverInterface` | `Logging/Contract/` — `NullActorResolver`, `NullOriginResolver` | `MoodleActorResolver`, `MoodleOriginResolver` | — |
+| `ActorResolverInterface`, `OriginResolverInterface` | `Logging/Contract/` — `NullActorResolver`, `NullOriginResolver` | `MoodleActorResolver`, `MoodleOriginResolver` | `WpActorResolver`, `WpOriginResolver` |
 | `ErrorReporterInterface`, `ProfileCollectorInterface` | `Observability/Contract/` — `NullErrorReporter`, `ProfileCollector` | — | — |
 
 ### Contracts without an OSS implementation

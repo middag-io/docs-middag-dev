@@ -40,7 +40,15 @@ A capability answer picks between two assertions in the kit; it never skips a cl
 
 ## WordPress adapter
 
-`middag-io/wordpress`: pending — filled by the WordPress adapter docs batch.
+`middag-io/wordpress` answers the framework's questions as follows.
+
+| Question | Answer | Why |
+| -------- | ------ | --- |
+| `supportsRegenerate()` | `false` | `WpSessionStorage`: the session rides on WordPress's own session token, which WordPress rotates at login. |
+| `supportsSave()` | `true` | The adapter writes the session record itself. |
+| `honoursTokenId()` | `true` | `WpNonceVerifier`: a WordPress nonce is made for one action, so a token of another id is refused. |
+| `persistsAcrossInstances()` | `true` | `WpObjectCacheAdapter` stores in the object cache, or in transients when the site has no persistent object cache; the kit runs on both paths. |
+| `supports(Capability)` | `Transactions`, `JsonWhere`, `Upsert` and `RowLock`: `true`; `Streaming`, `Returning` and `SchemaDiff`: `false` | `WpdbConnectionAdapter` over `$wpdb` on MySQL 8.0/8.4 and MariaDB 10.11/11.4: results are buffered, MySQL has no `RETURNING`, and WordPress owns its schema through `dbDelta()`. A case it does not list is not supported. |
 
 ## Demo application
 

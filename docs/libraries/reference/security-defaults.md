@@ -66,7 +66,22 @@ Not included: rate limiting, trusted proxies, clickjacking, CSP and `nosniff` he
 
 ## WordPress adapter
 
-`middag-io/wordpress`: pending — filled by the WordPress adapter docs batch.
+`middag-io/wordpress` puts the framework's access gate in front of WordPress's login, capabilities and nonces. The normative list is the access and CSRF guarantees of [`API-STABILITY.md`](https://github.com/middag-io/middag-php-wordpress/blob/main/API-STABILITY.md#access-and-csrf-guarantees).
+
+| Default | What the WordPress adapter does | What stays with WordPress and the plugin |
+| ------- | ------------------------------- | ---------------------------------------- |
+| Auth by default | A REST, admin or front route with no `#[Auth]` requires login. `#[Auth(login: false)]` in the concrete controller is the only opt-out. | WordPress's login and auth cookie. |
+| Capability declared | A REST or front route that requires login and names no capability fails the container build; a capability is a domain key of the plugin's `WpCapabilityMap`, which maps only to the plugin's own capabilities, never a core or WooCommerce one. An unmapped key is denied. | Granting the plugin's capabilities to roles (`CapabilityRegistrar`). |
+| CSRF | The `wp_rest` nonce on REST, the route's token on pages; a write with a cookie credential and no valid token is refused (`403 csrf_token_mismatch`). A stateless request (an application password, or a bearer token the plugin's `bearerTokenCheck` confirms) is exempt. | Token plugins and their `determine_current_user` filter. |
+| Callbacks outside the kernel | `WpCallbackGate` gates `admin_post_*`, `wp_ajax_*`, menu callbacks, shortcodes and filters on a domain action's `#[Auth]`; the library's own privacy and settings callbacks are gated the same way. | Block render callbacks, `register_rest_field()` callbacks, meta `auth_callback` and heartbeat handlers the plugin registers itself. |
+| CORS | Headers only from the route's `#[Cors]`, never WordPress's echo of any origin. | — |
+| Shortcode output | Filtered with `wp_kses_post()` unless the handler carries `#[TrustedOutput]`. | Escaping in a trusted handler. |
+| SSRF | The HTTP client is the framework's guarded client with a WordPress destination guard: WordPress's URL validation and host filters, every DNS answer judged, link-local and cloud metadata addresses always refused, `proxy`, `no_proxy` and `bindto` refused in a request. | Allowing an internal host through `http_request_host_is_external`. |
+| Mail | `wp_mail()` is called only after addresses, headers and attachments that it would split or reparse are refused. | The site's mail configuration. |
+| Protected store and container dump | Under uploads with deny files for Apache and IIS, `0750`/`0640`, symbolic links and foreign owners refused; the store keeps only inert extensions. | An nginx `location` rule, or directories outside the web root. |
+| Queue | Messages are JSON, never PHP serialization; a message whose user stamp is not a WordPress user id goes to the failure table unhandled. | Idempotent handlers. |
+
+Not included: rate limiting, trusted proxies, clickjacking and CSP headers, upload validation and the password policy, which belong to WordPress and the site.
 
 ## Demo application
 
