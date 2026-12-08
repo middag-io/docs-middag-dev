@@ -16,11 +16,11 @@ Neither base carries access code. Login, capabilities and CSRF are declared with
 | Moodle adapter | `Http\Controller\AbstractController` implements `MoodleControllerInterface` | `AbstractApiController extends AbstractController` | REST extends page |
 | WordPress adapter | `Http\Controller\AbstractWpController extends` the framework `AbstractController` | `Http\Controller\AbstractWpRestController` implements the framework `ContainerAwareInterface` | separate |
 
-The framework `ControllerInterface` is the union of three role interfaces (`ContainerAwareInterface`, `RequestHandlingInterface`, `AuthorizationAwareInterface`) and carries no host types, so a host base can implement one role without the others.
+The framework `ControllerInterface` is the union of two role interfaces (`ContainerAwareInterface` and `RequestHandlingInterface`) and carries no host types, so a host base can implement one role without the other.
 
 ## Page base
 
-`AbstractWpController` (`@api`, abstract) is the base for pages served through the admin and front surfaces. It inherits the framework `AbstractController` surface and its helpers (`redirect()`, `redirectToRoute()`, `redirectBack()`, `flash()`, `response()`, `getService()`) and adds:
+`AbstractWpController` (`@api`, abstract) is the base for pages served through the admin and front surfaces. It inherits the framework `AbstractController` surface and its helpers (`redirect()`, `redirectToRoute()`, `redirectBack()`, `flash()`, `response()`, `container()`) and adds:
 
 | Member | Behaviour |
 | --- | --- |
