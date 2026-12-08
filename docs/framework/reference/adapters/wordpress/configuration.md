@@ -28,7 +28,7 @@ Several WordPress plugins built on the adapter run in one PHP process and one re
 | `schemaClasses(): array` | no | the classes that carry the schema attributes of the plugin's tables ([Persistence](../../../how-to/wordpress/persistence)) |
 | `hostEntries(): array` | no | the ids of the plugin's own services that WordPress callbacks read with `Kernel::get()` |
 | `services(ContainerBuilder $builder): void` | no | explicit definitions; they win over discovery and over the adapter's defaults |
-| `beforeSchemaUpgrade(int $fromVersion, int $toVersion, WpdbConnectionAdapter $connection): void` | no | the plugin's own step of a schema upgrade, inside its lock, before the adapter compares the tables; never on the first install ([Persistence](../../../how-to/wordpress/persistence#_2-let-the-adapter-create-and-upgrade-it)) |
+| `beforeSchemaUpgrade(int $fromVersion, int $toVersion, WpdbConnectionAdapter $connection): void` | no | the plugin's own step of a schema upgrade, inside its lock, before the adapter compares the tables; on a first install only over tables that already exist ([Persistence](../../../how-to/wordpress/persistence#_2-let-the-adapter-create-and-upgrade-it)) |
 | `onActivate(): void` | no | static activation step, run without a container |
 | `onDeactivate(): void` | no | static deactivation step, run without a container |
 | `onUninstall(): void` | no | static uninstall step, run without a container |

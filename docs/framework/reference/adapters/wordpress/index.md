@@ -137,7 +137,7 @@ Payments, webhooks and store integrations are not in this adapter.
 ## Database ($wpdb)
 
 - **`Database\WpdbConnectionAdapter`** (`@api`) is the only object that knows `$wpdb`. Everything above it (query builders, repositories, models) depends on the framework's `ConnectionAdapterInterface`. Rows come back as associative arrays.
-- **`Database\WpTableNames`** (`@api`) maps a logical table name to `$wpdb->prefix . <tablePrefix> . <name>`, read on each call so it follows `switch_to_blog()`. The dialect's `table()` and the schema chain use it, so they agree on one physical name. A name that is not a bare identifier is refused.
+- **`Database\WpTableNames`** (`@api`) maps a logical table name to `$wpdb->prefix . <tablePrefix> . <name>`, read on each call so it follows `switch_to_blog()`. Names are logical only: one that already carries the prefix is prefixed again. The dialect's `table()` and the schema chain use it, so they agree on one physical name. A name that is not a bare identifier is refused.
 - **`Database\WpdbSqlDialect`** (`@api`) is MySQL and MariaDB.
 - **Schema.** The plugin's tables are declared with the framework's schema attributes on the classes of `schemaClasses()` and applied through `dbDelta()` by `Database\Schema\WpSchemaUpgrader`, at activation and at boot, when the stored version is behind `WpPluginOptions::$schemaVersion`. The upgrade is additive and fails closed: a type or default change of an existing column throws before anything is applied, even when nothing else changes, and the stored version does not advance ([Persistence](../../../how-to/wordpress/persistence)).
 - **Capabilities reported by `supports()`:**
@@ -149,7 +149,7 @@ Payments, webhooks and store integrations are not in this adapter.
 | `Upsert` | yes | `INSERT ... ON DUPLICATE KEY UPDATE` |
 | `RowLock` | yes | InnoDB `SELECT ... FOR UPDATE` |
 | `Streaming`, `Returning`, `SchemaDiff` | no | results are buffered; MySQL has no `RETURNING`; WordPress owns its schema through `dbDelta()` |
-| `UpdateLimit` | no | not claimed by the adapter, though MySQL and MariaDB accept `UPDATE ... LIMIT`; the query builder's `update()` then ignores a limit |
+| `UpdateLimit` | yes | MySQL and MariaDB accept `UPDATE ... LIMIT`; the query builder's `update()` honours `limit()`, and `updateOrInsert()` changes one of several matching rows |
 
 - **Native content.** `Domain\Post\PostRepository`, `PostMetaRepository`, `Domain\User\UserRepository` and `UserMeta` cover posts, post meta, users and user meta; `Persistence\PostQueryBuilder` builds `WP_Query` reads ([Repositories](../../../how-to/wordpress/repositories)).
 

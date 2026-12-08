@@ -72,7 +72,7 @@ It renders each table in the form `dbDelta()` parses, takes a lock so two reques
 
 To change the schema, edit the attributes and raise `schemaVersion`. The upgrade is additive: a new table, column or index is applied. Before anything is applied, every existing table is compared with its declaration: a change of an existing column's type or default throws `MiddagPersistenceException` naming the column, even when nothing is added beside it, and the stored version stays where it was, so the next request fails the same way. Deactivation keeps the tables, and so does uninstall: remove them in `onUninstall()` if the plugin keeps no data ([Lifecycle](../../reference/adapters/wordpress/configuration#lifecycle)).
 
-A type or default change of an existing column is your own step. Override the kernel's `beforeSchemaUpgrade()`: it runs inside the upgrade's lock when the stored version is behind, before the adapter compares the tables, and never on the first install. Write the `ALTER` for each version you raise:
+A type or default change of an existing column is your own step. Override the kernel's `beforeSchemaUpgrade()`: it runs inside the upgrade's lock when the stored version is behind, before the adapter compares the tables; on a first install it runs only over tables that already exist, with `$fromVersion` 0. The lock passes to another request after 120 seconds, so the step must fit in that time. Write the `ALTER` for each version you raise:
 
 ```php
 use Middag\WordPress\Database\WpdbConnectionAdapter;
@@ -252,7 +252,7 @@ The model's `$table` is the logical name; the query builder resolves the physica
 | `RowLock` | yes, `SELECT ... FOR UPDATE` |
 | `JsonWhere` | yes |
 | `Streaming`, `Returning`, `SchemaDiff` | no |
-| `UpdateLimit` | no: the adapter does not claim it, so the query builder's `update()` ignores a limit |
+| `UpdateLimit` | yes, `UPDATE ... LIMIT n`: the query builder's `update()` honours `limit()` |
 
 ## What can go wrong
 
