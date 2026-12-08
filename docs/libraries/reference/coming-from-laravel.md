@@ -64,7 +64,17 @@ Domain code is never required to use them: inside the container, inject the fram
 
 ## WordPress adapter
 
-`middag-io/wordpress`: pending — filled by the WordPress adapter docs batch.
+The rule: a Laravel name in `middag-io/wordpress` does what Laravel's does, or the difference is written in [`API-STABILITY.md`](https://github.com/middag-io/middag-php-wordpress/blob/main/API-STABILITY.md#facades-swap-and-the-model-slot). The adapter adds no Laravel API of its own; the facade and the Model are the framework's.
+
+**Static points**
+
+WordPress calls a plugin from hook callbacks, shortcodes, `uninstall.php` and WP-CLI commands, which receive no container, so the adapter has a closed list of static entry points:
+
+- the plugin kernel: `final class Kernel extends \Middag\WordPress\Runtime\WpKernel`, whose static methods (`init()`, `get()`, `handle()`, `activate()`, `deactivate()`, `uninstall()`) reach the instance of that plugin class only; a static call on the base throws;
+- the plugin's facade base, which extends the framework's `AbstractFacade` and declares its own slot, its hook facade in that slot, and its Model base with `OwnsModelSlot`; the adapter ships no facade;
+- the `@api` classes of `Support\`, stateless static seams over WordPress functions.
+
+`Kernel::get()` reads only facade accessors and the ids the plugin lists in `hostEntries()`. Domain code is never required to use them: inside the container, inject the framework contract instead. See [WP-011](https://github.com/middag-io/middag-php-wordpress/blob/main/docs/decisions/WP-011-runtime-container-events-and-facades.md).
 
 ## Demo application
 

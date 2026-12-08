@@ -25,7 +25,7 @@ The acceptance floor is zero violations on both axes, with no exceptions allowli
 
 ## Contract table
 
-Adapter class names verified against `middag-php-moodle/main@6aae04d` and `middag-php-wordpress/main@bc1bc59` on 2026-11-04. "—" means the adapter does not implement the port and the OSS default (or the consumer's own binding) applies.
+Adapter class names verified against `middag-php-moodle/main@6aae04d` on 2026-11-04 and, for the WordPress column, `middag-php-wordpress` `v2.0.0-rc.12` on 2026-12-08. "—" means the adapter does not implement the port and the OSS default (or the consumer's own binding) applies.
 
 | Contract | Home + OSS default | Moodle | WordPress |
 |---|---|---|---|
@@ -33,23 +33,23 @@ Adapter class names verified against `middag-php-moodle/main@6aae04d` and `midda
 | `ConfigResolverInterface` | `Kernel/Contract/` — `EnvConfigResolver` | `MoodleConfigResolver` | `WpConfigResolver` |
 | `HostComponentContextInterface` | `Kernel/Contract/` — no default: the host provides the neutral component identity (`componentName`/`assetVersion`/`basePath`); optional process-wide slot `Kernel/HostContext` | `MoodleHostContext` | `WpComponentContext` (injected, never through `HostContext`; see below) |
 | `MaintenanceGateInterface` | `Kernel/Contract/` — `NullMaintenanceGate` | `MoodleMaintenanceGate` (`$CFG->upgraderunning`, `during_initial_install()`) | `WpMaintenanceGate` (`wp_is_maintenance_mode()`) |
-| `HookManagerInterface` | `Kernel/Contract/` — `HookManager`, bound by the consumer | — (`MoodleHostEventBridge` consumes the bound manager) | — (host events go to native WordPress hooks) |
-| `ComponentNameResolverInterface` | `Kernel/Contract/` — no default | `MoodleComponentNameResolver` | — |
-| `HostEventBridgeInterface` | `Kernel/Contract/` — `@api`, no default | `MoodleHostEventBridge` (delegates to `HookManager`) | `WpHostEventBridge` (native `do_action`, configurable prefix, default `middaglib/`; see [neutral defaults](./adapters/wordpress/configuration#neutral-defaults)) |
+| `HookManagerInterface` | `Kernel/Contract/` — `HookManager`, bound by the consumer | — (`MoodleHostEventBridge` consumes the bound manager) | `HookManager`, bound by `WpBootstrap` (the string-hook registry behind the plugin's hook facade; host events still go to native WordPress hooks) |
+| `ComponentNameResolverInterface` | `Kernel/Contract/` — no default | `MoodleComponentNameResolver` | `WpComponentNameResolver` |
+| `HostEventBridgeInterface` | `Kernel/Contract/` — `@api`, no default | `MoodleHostEventBridge` (delegates to `HookManager`) | `WpHostEventBridge` (native `do_action`; `WpBootstrap` binds the prefix `{component}/`, the class default is `middaglib/`; see [neutral defaults](./adapters/wordpress/configuration#neutral-defaults)) |
 | `ConnectionAdapterInterface` | `Database/Contract/` — `PdoConnectionAdapter` | `MoodleConnectionAdapter` | `WpdbConnectionAdapter` |
 | `SqlDialectInterface` | `Database/Contract/` — `StandardSqlDialect`, `MysqlSqlDialect`, `PrefixingSqlDialect` | `MoodleSqlDialect` | `WpdbSqlDialect` |
-| `SchemaBuilderAdapterInterface` | `Database/Contract/` — `DbalSchemaBuilderAdapter`, `MysqlSchemaBuilderAdapter`, `SqliteSchemaBuilderAdapter` | `XmldbSchemaAdapter` | — (WordPress owns its schema through `dbDelta()`) |
+| `SchemaBuilderAdapterInterface` | `Database/Contract/` — `DbalSchemaBuilderAdapter`, `MysqlSchemaBuilderAdapter`, `SqliteSchemaBuilderAdapter` | `XmldbSchemaAdapter` | `WpDbDeltaSchemaBuilderAdapter` (additive, through `dbDelta()`; built by `WpSchemaUpgrader`, not bound in the container) |
 | `VersionTrackerInterface` | `Database/Contract/` — `MysqlVersionTracker` | `VersionTracker` | `VersionTracker` |
 | `SignalDispatcherInterface` | `Bus/Contract/` — no default; a host adapter or a downstream package fulfils it | — | — |
 | `ConditionCompilerInterface` | `Persistence/Contract/` — no default; the host binds it | `SqlGenerator` | `WpdbConditionCompiler` |
-| `TransactionManagerInterface` | `Database/Contract/` — no default | `TransactionManager` | — |
+| `TransactionManagerInterface` | `Database/Contract/` — no default | `TransactionManager` | `WpTransactionManager` |
 | `UserContextResolverInterface` | `Bus/Contract/` — `NullUserContextResolver`; `SessionUserContextResolver` for session-based standalone apps | `MoodleUserContext` | `WpUserContext` |
 | `FormRendererInterface` | `middag-io/ui` — framework provides `InertiaRenderer` | `MformRenderer` | — (framework `InertiaRenderer`) |
 | `TranslatorInterface` | `Translation/Contract/` — `FallbackTranslator` | `MoodleTranslator` | `WpTranslator` |
-| `MailerInterface` | `Mail/Contract/` — `NullMailer` (discards) | `MoodleMailer` (`email_to_user`) | `WpMailer` (`wp_mail`) |
-| `FilesystemInterface` | `Filesystem/Contract/` — `LocalFilesystem`; `FlysystemFilesystem` with `league/flysystem` | `MoodledataFilesystem` | `WpUploadsFilesystem` |
+| `MailerInterface` | `Mail/Contract/` — `NullMailer` (discards) | `MoodleMailer` (`email_to_user`) | — (the framework binds Symfony's `Mailer` over the `WpMailTransport` transport, `wp_mail()`) |
+| `FilesystemInterface` | `Filesystem/Contract/` — `LocalFilesystem`; `FlysystemFilesystem` with `league/flysystem` | `MoodledataFilesystem` | `WpPrivateFilesystem` (protected directory under uploads) |
 | `PasswordHasherInterface` | `Security/Contract/` — `NativePasswordHasher` | — | — |
-| `ActorResolverInterface`, `OriginResolverInterface` | `Logging/Contract/` — `NullActorResolver`, `NullOriginResolver` | `MoodleActorResolver`, `MoodleOriginResolver` | — |
+| `ActorResolverInterface`, `OriginResolverInterface` | `Logging/Contract/` — `NullActorResolver`, `NullOriginResolver` | `MoodleActorResolver`, `MoodleOriginResolver` | `WpActorResolver`, `WpOriginResolver` |
 | `ErrorReporterInterface`, `ProfileCollectorInterface` | `Observability/Contract/` — `NullErrorReporter`, `ProfileCollector` | — | — |
 
 ### Contracts without an OSS implementation
@@ -77,7 +77,14 @@ Rules that apply on Moodle as on every host:
 - The only exception is a case where Moodle's own platform semantics force atomicity across the boundary, and it must be documented in code next to the call, with its justification.
 - No automated check inspects call sites for cross-aggregate repository use inside the callable yet; the rule is enforced in review.
 
-The WordPress adapter does not implement this port.
+The WordPress adapter implements this port with `Database\WpTransactionManager` (`@api`), over the `$wpdb` connection adapter:
+
+| Framework boundary | WordPress implementation |
+| --- | --- |
+| `executeAtomic(callable $operation)` | `WpdbConnectionAdapter::transaction()`: the outermost call runs `START TRANSACTION` and `COMMIT`, a nested one a savepoint; a failure rolls its own work back and is rethrown |
+| `executeGraceful(callable $operation)` | The same boundary. At depth 0 it returns the `Throwable` after the rollback; inside an open transaction it rethrows, and the savepoint has undone the nested work alone, so the caller that holds the outer boundary decides |
+
+The transaction belongs to the `$wpdb` connection, not to the plugin: a boundary another plugin opens inside it is a savepoint. Atomicity holds only for tables with a transactional engine (InnoDB); a rollback does not undo a write to a MyISAM table.
 
 ## Controller roles
 
@@ -95,7 +102,7 @@ The WordPress adapter does not implement this port.
 |---|---|---|
 | framework | `AbstractController` (implements `ControllerInterface`) | `AbstractApiController extends AbstractController` |
 | `middag-php-moodle` | `AbstractController implements MoodleControllerInterface` (which extends `CapabilityRequirementAwareInterface` and `ControllerInterface`) | `AbstractApiController extends AbstractController` |
-| `middag-php-wordpress` | `AbstractWpController extends` the framework `AbstractController` | `AbstractWpRestController implements RestControllerInterface` — the WordPress REST registration model (`register_rest_route` with a `permission_callback` per endpoint) has no single `handle()` cycle, so it shares no inheritance chain with the kernel controllers |
+| `middag-php-wordpress` | `AbstractWpController extends` the framework `AbstractController` | `AbstractWpRestController implements ContainerAwareInterface` only, the container role of the framework; a listed controller adds the adapter's `RestControllerInterface` itself — the WordPress REST registration model (`register_rest_route` with a `permission_callback` per endpoint) has no single `handle()` cycle, so it shares no inheritance chain with the kernel controllers |
 
 The framework grows no WordPress-REST-shaped surface; the REST contract stays in the adapter.
 
