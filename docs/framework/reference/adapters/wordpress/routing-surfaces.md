@@ -50,7 +50,7 @@ Every surface asks the framework's access gate. The gate reads the action's `#[A
 - **Login by default.** A route without `#[Auth]` requires login. Only `#[Auth(login: false)]` opens a route, and it counts only in the concrete controller's own body (on the action, or on the class when nothing else protects the action).
 - **Declarations join.** The `#[Auth]` of the class, its ancestors, its traits and the method are joined, never overridden: login is required if any requires it, and the capabilities are the union.
 - **A capability is a domain key.** `#[Auth(capabilities: ['notes.manage'])]` names a key of the plugin's capability map, which maps it to the plugin's own WordPress capability, checked with `current_user_can()`. An unmapped key is denied, with a `warning` in the plugin's log that names the key.
-- **A route that requires login names a capability.** A REST or front route that requires login and declares no capability fails the container build, so no route is open to every logged-in user by accident.
+- **A route that requires login names a capability.** A REST route that requires login and declares no capability fails the container build; a front route like that is refused at run time with a `LogicException` from `PublicRouteRegistrar::addRoute()`. So no route is open to every logged-in user by accident.
 - **Object id.** The object id of a meta capability is the requirement's `instanceid` option, else the `instanceid` of its capability definition's options, else the declaring `#[Auth]`'s `instanceId`; `0` is a global check. A key that is not listed as object-scoped in the capability map is checked globally only: a declaration that gives it an object id, or a context other than `system`, is denied.
 - **CSRF** is the nonce: `wp_rest` on REST, the route's token id on pages. `#[Csrf(disabled: true)]` turns it off for an action that takes no cookie credential, such as a public webhook.
 
@@ -123,7 +123,7 @@ It never throws: a failure while deciding is logged and answers `forbidden`. Wor
 `Http\Routing\PublicRouteRegistrar` serves front-end routes through the rewrite system.
 
 - `addRoute(string $name, string $path, string $controller, string $method, array $requirements, array $methods)` takes a Symfony path, the controller and its action, the captures' requirements and the HTTP methods, never empty. Call it before `register()`, on `init`.
-- `register()` adds the rewrite rules and the query variable and hooks nothing else; it flushes the rewrite rules once when they changed. `Kernel::handle()` on `template_redirect` is the only front dispatcher.
+- `register()` adds the rewrite rules, the query variable and a `redirect_canonical` filter that keeps a matched path from a canonical redirect; it hooks no dispatcher, and it flushes the rewrite rules when their fingerprint changed or one of them is missing. `Kernel::handle()` on `template_redirect` is the only front dispatcher.
 - WordPress's rewrite rule is only the trigger: the route runs when WordPress matched that rule for this plugin, never because a query variable names it, and Symfony takes the captures from the path.
 - Access is the action's `#[Auth]`. A public `POST` still needs the nonce unless the action also declares `#[Csrf(disabled: true)]`.
 - Front routes need pretty permalinks; the `permalink-structure` diagnostic warns on plain permalinks.

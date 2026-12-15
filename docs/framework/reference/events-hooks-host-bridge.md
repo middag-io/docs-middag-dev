@@ -101,4 +101,4 @@ final class ProductHookFacade extends HookFacade
 }
 ```
 
-The facade is required when the product's container binds `HookManagerInterface`. A `HookFacade` left on the default slot is refused at the first boot with a `LogicException` that names the product and the class. The default slot belongs to the standalone runtime, which runs one application per process. See [FW-022](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-022-container-discovery-and-facades.md) and [Writing a Host Adapter](../how-to/write-a-host-adapter).
+The facade is required only when the product binds `HookManagerInterface` itself; the framework's default binding never forces one. A `HookFacade` left on the default slot is refused at the first boot with a `LogicException` that names the product and the class. The default slot belongs to the standalone runtime, which runs one application per process. See [FW-022](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-022-container-discovery-and-facades.md) and [Writing a Host Adapter](../how-to/write-a-host-adapter).

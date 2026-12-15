@@ -15,7 +15,7 @@ It composes three contracts and adds capability reporting:
 | Contract | Members |
 | --- | --- |
 | `ConnectionInterface` | `execute()`, `fetch()`, `fetchAll()`, `transaction(callable)` |
-| `RecordConnectionInterface` (extends the above) | `insert()`, `update()`, `delete()`, `find()`, `findAll()`, `cursor()` |
+| `RecordConnectionInterface` (extends the above) | `insert()`, `update()` and `delete()` (both return `void`), `find()`, `findAll()`, `cursor()` |
 | `ConnectionAdapterInterface` (extends the above) | `supports(Capability)`, `dialect(): SqlDialectInterface` |
 
 `supports()` lets a caller fall back instead of emitting SQL the host rejects. The `Capability` enum is open: a minor release may add a case, and every adapter answers `false` for a case it does not know, so a new case reads as not supported until the adapter opts in. The cases:
@@ -29,9 +29,9 @@ It composes three contracts and adds capability reporting:
 | `Upsert` | Insert-or-update in one statement | — |
 | `SchemaDiff` | Introspect or diff the schema | False where the host owns its schema lifecycle (Moodle XMLDB) |
 | `RowLock` | `SELECT … FOR UPDATE` / `FOR SHARE` | False on SQLite |
-| `AffectedRows` | Writes report the number of rows they affected | When false, a successful `execute()`, `update()` or `delete()` may return 0, and 0 does not mean nothing changed; Moodle's DML does not expose the count |
+| `UpdateLimit` | `UPDATE … LIMIT n` changes at most n rows | MySQL/MariaDB; false on PostgreSQL and on SQLite builds without `SQLITE_ENABLE_UPDATE_DELETE_LIMIT`. The query builder's `update()` honours a limit only when the connection claims it |
 
-The OSS implementation is `PdoConnectionAdapter` (`final readonly`, constructed with an open `PDO` and an optional dialect, default `StandardSqlDialect`); it sets `ERRMODE_EXCEPTION` and `FETCH_ASSOC` and reports `Transactions` and `Streaming`. The adapters ship `MoodleConnectionAdapter` and `WpdbConnectionAdapter`.
+The OSS implementation is `PdoConnectionAdapter` (`final readonly`, constructed with an open `PDO` and an optional dialect; without one the dialect follows the driver: `mysql` gets `MysqlSqlDialect`, `pgsql` gets `PostgresSqlDialect`, anything else gets `StandardSqlDialect`); it sets `ERRMODE_EXCEPTION` and `FETCH_ASSOC` and reports `Transactions`, `Streaming` and, on MySQL, `UpdateLimit`. The adapters ship `MoodleConnectionAdapter` and `WpdbConnectionAdapter`.
 
 ## Dialects
 
@@ -40,13 +40,14 @@ The OSS implementation is `PdoConnectionAdapter` (`final readonly`, constructed 
 | Method | Purpose |
 | --- | --- |
 | `table($logicalName)` | Render a table name (ANSI passthrough; Moodle wraps it in braces, `{middag_items}`) |
+| `quoteIdentifier($segment)` | Quote one identifier segment: double quotes on ANSI, SQLite and PostgreSQL, backticks on MySQL/MariaDB; a host whose API owns the quoting may return it unchanged |
 | `inClause($values, $prefix = 'p')` | A parameterised `IN (...)` fragment and its bindings |
 | `compareText($column)` | A TEXT/CLOB-comparable column reference (Moodle: `sql_compare_text()`) |
 | `limitOffset($limit, $offset)` | The trailing `LIMIT`/`OFFSET` clause, per engine (since 0.6.0) |
 | `lockClause('update'\|'share')` | The row-lock clause, or `''` where unsupported (since 0.9.0) |
 | `upsertClause($uniqueBy, $update)` | `ON CONFLICT … DO UPDATE` or MySQL's `ON DUPLICATE KEY UPDATE` (since 0.10.0) |
 
-OSS implementations: `StandardSqlDialect` (ANSI, SQLite, PostgreSQL), `MysqlSqlDialect`, and `PrefixingSqlDialect`, a decorator that prefixes logical table names (`mysite_` + `middag_items`) for standalone or development use. A host dialect that already prefixes is not wrapped. The adapters ship `MoodleSqlDialect` and `WpdbSqlDialect`.
+OSS implementations: `StandardSqlDialect` (ANSI, SQLite), `PostgresSqlDialect`, `MysqlSqlDialect`, and `PrefixingSqlDialect`, a decorator that prefixes logical table names (`mysite_` + `middag_items`) for standalone or development use. A host dialect that already prefixes is not wrapped. The adapters ship `MoodleSqlDialect` and `WpdbSqlDialect`.
 
 ## Schema as data
 

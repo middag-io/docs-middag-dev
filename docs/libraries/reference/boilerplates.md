@@ -22,7 +22,7 @@ To start:
 2. In that directory, run `composer install --no-dev`, then `npm ci && npm run build` inside `ui/`.
 3. Run the Moodle upgrade, then open `/local/middagboilerplate/index.php` as a logged-in user.
 
-Repository: `middag-io/moodle-local_middagboilerplate`. It is private today, so this page does not link it; it opens at publication.
+Repository: [`middag-io/moodle-local_middagboilerplate`](https://github.com/middag-io/moodle-local_middagboilerplate). The README there has the quickstart, the coexistence rules and the release flow.
 
 ## WordPress: `wp-plugin-middag-boilerplate`
 
@@ -39,3 +39,12 @@ To start:
 3. Activate the plugin in wp-admin. It needs PHP 8.3 or newer.
 
 Repository: [`middag-io/wp-plugin-middag-boilerplate`](https://github.com/middag-io/wp-plugin-middag-boilerplate). The README there has the full installation, the identity table and the layer rules.
+
+## Upgrade, public surface and help
+
+These apply to both boilerplates:
+
+- **Upgrade.** There is no upgrade path into a plugin. A plugin created from a boilerplate owns its copy and never pulls a later boilerplate release. Each boilerplate's `CHANGELOG.md` lists what changed between its releases, for a plugin that wants to port a change by hand. The libraries a plugin depends on are upgraded through Composer and npm, following their own upgrade notes.
+- **Public surface.** None. A boilerplate is a starting point, not a dependency: no type in it is `@api`, and a later release may change any of it.
+- **Changelog.** [`CHANGELOG.md`](https://github.com/middag-io/moodle-local_middagboilerplate/blob/main/CHANGELOG.md) of the Moodle boilerplate and [`CHANGELOG.md`](https://github.com/middag-io/wp-plugin-middag-boilerplate/blob/main/CHANGELOG.md) of the WordPress boilerplate, both maintained by release-please from Conventional Commits.
+- **Help.** Questions about the boilerplates and the open source libraries go to opensource@middag.io. A vulnerability is reported as each repository's `SECURITY.md` says ([Moodle](https://github.com/middag-io/moodle-local_middagboilerplate/blob/main/SECURITY.md), [WordPress](https://github.com/middag-io/wp-plugin-middag-boilerplate/blob/main/SECURITY.md)), never in a public issue.

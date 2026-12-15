@@ -11,18 +11,18 @@ Reference for what `middag-io/framework`'s kernel already wires at boot, and the
 | Feature | Symbol | OSS default |
 |---|---|---|
 | Phased, compiled DI container (PSR-11) | `ContainerFactory` | Symfony `ContainerBuilder` |
-| Service auto-discovery by class-name suffix | `ServiceProvider` (`*Service`, `*Repository`, `*Controller`, …) | Scans `{projectRoot}/src` |
-| Single-interface auto-alias to implementation | `ServiceProvider::registerInterfaceAliases()` | On |
+| Service auto-discovery (every class, no suffix rule) | `ServiceDiscovery::register()` (Symfony `registerClasses()`) | Scans `{projectRoot}/src`, skipping `Entity`, `Dto` and `Domain/Model` directories |
+| Single-interface auto-alias to implementation | `ServiceDiscovery::register()` | On |
 | Synthetics (host globals injected post-compile) | `addSynthetic()` / `setSynthetic()` | `ContainerInterface` |
-| Lazy services (ghost proxy, built on first use) | framework `#[Lazy]` (shadows Symfony's) + Symfony `LazyServiceInstantiator` | On (no-op unless `#[Lazy]` is used) |
+| Lazy services (ghost proxy, built on first use) | Symfony's `#[Lazy]` + Symfony `LazyServiceInstantiator` | On (no-op unless `#[Lazy]` is used) |
 | Fatal boot isolation | `BootFailurePolicyInterface` | `BootRethrowFailurePolicy` when none is passed to `ContainerFactory`; `BootIsolateFailurePolicy` is opt-in |
 | Real fatal-error guard (shutdown) | `Http/FatalErrorHandler` | Opt-in via `register()` |
 | Resource cleanup on shutdown | `Kernel/ShutdownCleanup` | Opt-in via `register()` |
-| Host maintenance gate | `MaintenanceGateInterface` | `NullMaintenanceGate` (never under maintenance) |
-| Facades (testable static proxy) | `AbstractFacade` (`swap()` / `reset()`) | On |
-| 12-factor config | `ConfigResolverInterface` | `EnvConfigResolver` |
-| Logging defaults (`#[LogChannel]` resolvable) | `ServiceProvider::registerLoggingDefaults()` | Disabled `LoggerFactory` (every channel is a `NullLogger`) until the app rebinds it |
-| Form pipeline (validation + Inertia) | `ServiceProvider::registerFormDefaults()` | Bound, overridable |
+| Host maintenance gate | `MaintenanceGateInterface` | `NullMaintenanceGate` (never under maintenance), bound by the standalone composition; a host adapter binds its own |
+| Facades (testable static proxy) | `AbstractFacade` (`swap()`, `clearResolvedInstance()`, `clearResolvedInstances()`) | On |
+| 12-factor config | `ConfigResolverInterface` | `EnvConfigResolver`, bound by the standalone composition; a host adapter binds its own |
+| Logging defaults (`#[LogChannel]` resolvable) | `FrameworkDefaults::register()` | Disabled `LoggerFactory` (every channel is a `NullLogger`) until the app rebinds it |
+| Form pipeline (validation + Inertia) | `FrameworkDefaults::register()` | Bound, overridable |
 
 ## Adapter bridge contracts
 

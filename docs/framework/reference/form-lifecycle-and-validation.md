@@ -58,7 +58,7 @@ left to convention.
 | `checkbox` / `toggle` | Boolean | — |
 | `date` / `datetime` | Date | — |
 | `duration` | Duration | — |
-| `select` / `multiselect` / `radio` | Choice | `options()` (static array) or `optionsFrom()` (lazy loader). |
+| `select` / `multiselect` / `radio` | Choice | `options()` (static array); `select` and `multiselect` also take `optionsFrom()` (lazy loader). |
 | `entityPicker` | Entity reference | — |
 | `file` | Upload | — |
 | `header` / `display` | Static | No submitted value. |

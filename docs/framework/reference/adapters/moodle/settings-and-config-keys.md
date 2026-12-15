@@ -4,7 +4,7 @@ title: 'Moodle Adapter — Settings & Config Keys'
 
 # Settings & Config Keys
 
-Reference for admin settings in `middag-io/moodle`: the typed settings DSL, `SettingsResolver` as the only bridge to Moodle's `admin_setting_*` API, the naming policy that produces config keys, typed runtime access, and the lifecycle rules. Verified against `middag-php-moodle` `main@6aae04d` on 2026-11-04.
+Reference for admin settings in `middag-io/moodle`: the typed settings DSL, `SettingsResolver` as the only bridge to Moodle's `admin_setting_*` API, the naming policy that produces config keys, typed runtime access, and the lifecycle rules. Verified against `middag-php-moodle` `v2.0.0-rc.23` on 2026-12-15.
 
 ## Settings as code
 
@@ -19,7 +19,7 @@ Extensions declare settings as typed objects; they never instantiate `admin_sett
 | `SettingsNamingPolicy`            | Produces config keys (`{prefix}{extension}_{name}`)                                                      |
 | `SettingsResolver`                | Converts declared pages into `admin_settingpage` objects                                                 |
 
-`SettingsResolver::resolveExtensionPages(string $extension_name, array $settings, string $plugin_name)` turns each `Page` into an `admin_settingpage`, hands the resolver's naming policy to each child setting (`AbstractSetting::useNamingPolicy()`), and adds the setting's `toMoodleSetting()` result. The consumer's `settings.php` adds the returned pages under its own admin category.
+`SettingsResolver::resolveExtensionPages(string $extensionName, array $settings, string $pluginName)` turns each `Page` into an `admin_settingpage`, hands the resolver's naming policy to each child setting (`AbstractSetting::useNamingPolicy()`), and adds the setting's `toMoodleSetting()` result. The consumer's `settings.php` adds the returned pages under its own admin category.
 
 ### Declaration modes (consumer convention)
 
@@ -51,7 +51,7 @@ Injection points (each takes an optional policy; `null` means the default):
 | `SettingsResolver::__construct(SettingsNamingPolicy $policy)`         | Pages and settings materialised through this resolver   |
 | `AbstractSetting::useNamingPolicy()`                                  | Set by the resolver before `toMoodleSetting()`          |
 | `SettingsSupport::get()`, `set()`, `unset()`                          | Typed runtime access                                    |
-| `ThemeSupport::isInheritanceEnabled()`, `getCssInjection()`, `buildTheme()` | The theme-inheritance flag (`{prefix}core_inherit_theme_colors`) |
+| `ThemeSupport::isInheritanceEnabled()`, `getCssInjection()` | The theme-inheritance flag (`{prefix}core_inherit_theme_colors`) |
 
 The default prefix is `mdglib_`, a library prefix that belongs to no product. A consumer passes its own prefix explicitly; any component that builds its own reader or support call without the policy silently reads `mdglib_*` keys and misses values written under the product prefix.
 
@@ -60,9 +60,9 @@ The default prefix is `mdglib_`, a library prefix that belongs to no product. A 
 Runtime reads and writes go through `SettingsSupport` (or `ConfigSupport` for raw keys), never `get_config()` directly.
 
 ```php
-SettingsSupport::get(ShopConfig::ApiKey, $policy);          // read
-SettingsSupport::set(ShopConfig::ApiKey, 'secret', $policy); // write
-SettingsSupport::unset(ShopConfig::ApiKey, $policy);         // remove
+SettingsSupport::get('local_example', ShopConfig::ApiKey, $policy);           // read
+SettingsSupport::set('local_example', ShopConfig::ApiKey, 'secret', $policy); // write
+SettingsSupport::unset('local_example', ShopConfig::ApiKey, $policy);         // remove
 ```
 
 The key argument is a string-backed enum whose short class name follows `{slug}_config`: the slug becomes the extension, the case value becomes the setting name. PascalCase names are normalised first (`ShopConfig` → `shop_config` → `shop`). An enum whose name cannot be mapped onto `{slug}_config` throws `InvalidArgumentException` instead of resolving a dead key.
@@ -96,10 +96,6 @@ Each extension with settings keeps one such enum as the source of truth for its 
 | Relying on the default prefix in a product                    | The default is the neutral `mdglib_`; inject the product prefix explicitly        |
 | A config key with no matching enum case                       | A "ghost" key that never appears in the schema                                    |
 | Resolving lazy options during `register()` or `compile()`     | Services are not available at that phase                                          |
-
-## Known drift
-
-`SettingsResolver::resolveConfigKey()` (static) always uses the default policy, not the policy injected into a resolver instance. Policy-aware callers must use the instance method `configKey()`.
 
 ## Enforcement state
 

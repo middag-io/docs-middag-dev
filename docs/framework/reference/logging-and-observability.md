@@ -34,7 +34,7 @@ With `enabled: false` the factory returns a `NullLogger` for every channel.
 
 ### Default wiring
 
-`ServiceProvider::registerLoggingDefaults()` binds, only when nothing else is bound: `NullActorResolver` (always `system`), `NullOriginResolver` (`cli`, `ip:<remote>` or `system`) and a **disabled** `LoggerFactory`. Logs go nowhere until the application or adapter rebinds `LoggerFactory` with a real base path and `enabled: true`. The Moodle adapter ships `MoodleActorResolver` and `MoodleOriginResolver`.
+`FrameworkDefaults::register()` binds, only when nothing else is bound: `NullActorResolver` (always `system`), `NullOriginResolver` (`cli`, `ip:<remote>` or `system`) and a **disabled** `LoggerFactory`. Logs go nowhere until the application or adapter rebinds `LoggerFactory` with a real base path and `enabled: true`. The Moodle adapter ships `MoodleActorResolver` and `MoodleOriginResolver`.
 
 ### Choosing a channel: `#[LogChannel]`
 
@@ -48,7 +48,7 @@ With `enabled: false` the factory returns a `NullLogger` for every channel.
 
 - `ErrorLogFallbackLogger` (`@api`): a zero-dependency PSR-3 logger writing `[channel.level] message` to PHP's `error_log`, for the bootstrap window and hosts where no factory is wired. Not the canonical path.
 - `LogLevel` (`@api`): the PSR-3 levels as an enum with a numeric `severity()` (0 = emergency … 7 = debug).
-- `CleanLogsCommand` (`@api`): a payload-less command scheduled daily at 04:00 through `#[Schedule]`. The framework ships no handler for it; the host registers one that knows its log storage.
+- `CleanLogsCommand` (`@api`): a payload-less command scheduled daily at 04:00 through `#[RecurringCommand(cron: '0 4 * * *')]`. The framework ships no handler for it; the host registers one that knows its log storage.
 
 ## Observability ports
 
@@ -61,6 +61,6 @@ In-tree recorders: `Bus/Middleware/ProfilingMiddleware` (category `bus`, timed i
 
 ### Fatal errors
 
-[`FatalErrorHandler`](https://github.com/middag-io/middag-php-framework/blob/main/src/Http/FatalErrorHandler.php) (`@api`) is an opt-in shutdown guard. Once `register()` is called, a fatal error (`E_ERROR`, `E_PARSE`, `E_CORE_ERROR`, `E_COMPILE_ERROR`, `E_USER_ERROR`) becomes a content-negotiated 500 (`{"error":{"code","message"}}` for API/XHR, a minimal HTML page for browsers) carrying a short error code. The code is logged at `critical`, recorded under `fatal` and shown to the user; technical detail reaches the client only with `debug: true`. Registration is a global side effect, so the host or front controller calls it explicitly; the container never does.
+[`FatalErrorHandler`](https://github.com/middag-io/middag-php-framework/blob/main/src/Http/FatalErrorHandler.php) (`@api`) is an opt-in shutdown guard. Once `register()` is called, a fatal error (`E_ERROR`, `E_PARSE`, `E_CORE_ERROR`, `E_COMPILE_ERROR`, `E_USER_ERROR`) becomes a content-negotiated 500 (for API/XHR, the error envelope `{"success":false,"error":"server_error","message","reference"}`, plus `debug` with debug on; for browsers, a minimal HTML page) carrying a short code, the `reference`. The reference is logged at `critical`, recorded under `fatal` and shown to the user; technical detail reaches the client only with `debug: true`. Registration is a global side effect, so the host or front controller calls it explicitly; the container never does.
 
 Verified against `middag-php-framework/main@c9daec5` on 2026-11-04.

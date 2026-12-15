@@ -117,7 +117,7 @@ None of the lifecycle entries reads the container.
 | `$failureTable` | `false` | `true` when the plugin has an async transport; the table is `<tablePrefix>messenger_failures` and needs `$schemaVersion` 1 or more |
 | `$bearerTokenCheck` | `null` | `Closure(): ?int`, the user a bearer token of this request authenticated ([REST](../../../how-to/wordpress/rest-controllers#_6-accept-bearer-tokens)) |
 | `$vendorDirectory` | `<plugin>/vendor` | the plugin's own `vendor/` |
-| `$containerDirectory` | `<uploads>/middaglib-cache/<plugin-slug>` | where the compiled container is dumped |
+| `$containerDirectory` | `<uploads>/middaglib-cache/<plugin-slug>/container` | where the compiled container is dumped |
 | `$flashBag` | `FlashBag` | the session's flash bag: `FlashBag` or `AutoExpireFlashBag` |
 | `$privateDirectory` | `<uploads>/middaglib-private/<plugin-slug>-<segment>` | the protected file store |
 | `$maxRedeliveries` | `5` | how many times a message whose run died is redelivered before it goes to the failure table; 1 to 50 |
@@ -126,7 +126,7 @@ None of the lifecycle entries reads the container.
 
 ### The capability map
 
-`Security\WpCapabilityMap` (`@api`) maps domain keys, the names `#[Auth]` and the registrars use, to the plugin's own WordPress capabilities: `new WpCapabilityMap(array $capabilities, array $own, array $objectScoped = [])`. It is a bijection onto `$own`, the capabilities the plugin grants, and it refuses a WordPress core or WooCommerce capability. Pass `CapabilityRegistrar::declared()` as `$own`, from the same registrar that grants the capabilities on activation, so the two never drift. `$objectScoped` lists the keys whose check carries a WordPress object id.
+`Security\WpCapabilityMap` (`@api`) maps domain keys, the names `#[Auth]` and the registrars use, to the plugin's own WordPress capabilities: `new WpCapabilityMap(array $capabilities, array $own, array $objectScoped = [])`. It is a bijection onto `$own`, the capabilities the plugin grants, and it refuses a WordPress core or WooCommerce capability. Pass `$registrar->declared()` as `$own`, called on the same `CapabilityRegistrar` instance that grants the capabilities on activation, so the two never drift. `$objectScoped` lists the keys whose check carries a WordPress object id.
 
 ### Container dump
 

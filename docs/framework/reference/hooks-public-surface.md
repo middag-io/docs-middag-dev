@@ -13,13 +13,12 @@ Reference for the WordPress-style filter/action hooks `middag-io/framework` ship
 | [`HookManagerInterface`](https://github.com/middag-io/middag-php-framework/blob/main/src/Kernel/Contract/HookManagerInterface.php) | `@api` | The extension contract: filters (transform a value, return it) and actions (side effects, no return). |
 | [`HookManager`](https://github.com/middag-io/middag-php-framework/blob/main/src/Kernel/Manager/HookManager.php) | `@api` | The default in-memory implementation. Per-instance registry: no static state, so each container (and each test) gets its own. |
 | [`HookFacade`](https://github.com/middag-io/middag-php-framework/blob/main/src/Kernel/Facade/HookFacade.php) | `@api` | Static proxy over the `HookManagerInterface` service, for `HookFacade::addAction(...)` call sites. |
-| [`HookRegisterInterface`](https://github.com/middag-io/middag-php-framework/blob/main/src/Kernel/Contract/HookRegisterInterface.php) | `@api` | A class that registers its listeners in a static `register()`. |
+| [`HookRegisterInterface`](https://github.com/middag-io/middag-php-framework/blob/main/src/Kernel/Contract/HookRegisterInterface.php) | `@api` | A private, autowired service tagged `middag.hook_register` that registers its listeners in the instance method `register(HookManagerInterface $hooks)`; the module lists it in `HOOKS`. |
 | [`HookfileLoaderInterface`](https://github.com/middag-io/middag-php-framework/blob/main/src/Kernel/Contract/HookfileLoaderInterface.php) | `@api` | Discovers and loads hookfiles (plain PHP files that register listeners at boot). A failing hookfile is suspended and logged, not propagated. |
-| `AbstractHookRegister`, `HookfileLoader` | `@internal` | Base classes behind the two contracts above. `AbstractModule::registerHooks()` discovers `*Hooks` classes; adapters subclass `HookfileLoader` with their own path discovery. |
+| `AbstractHookRegister`, `HookfileLoader` | `@api` | Base classes behind the two contracts above. `AbstractModule::registerHooks()` runs the registers the module lists in `HOOKS`, with no discovery by name; adapters subclass `HookfileLoader` with their own path discovery. |
 | [`HostEventBridgeInterface`](https://github.com/middag-io/middag-php-framework/blob/main/src/Kernel/Contract/HostEventBridgeInterface.php) | `@api` | Synchronous broadcast of named host events to void listeners. Implemented by the adapters, not by the framework. |
-| [`SignalDispatcherInterface`](https://github.com/middag-io/middag-php-framework/blob/main/src/Bus/Contract/SignalDispatcherInterface.php) | `@api` | Publish-side contract for object signals. No implementation ships in the framework. |
 
-The framework does not bind `HookManagerInterface` in the container by default; the host's bootstrap binds `HookManager` (or its own implementation).
+`FrameworkDefaults` binds `HookManagerInterface` to `HookManager` by default; a binding the host makes (to `HookManager` or its own implementation) wins.
 
 ## `HookManagerInterface` members
 
@@ -63,7 +62,6 @@ Host event names passed to `HostEventBridgeInterface` are dot-separated (`organi
 | `HookManager` filters | a value and arguments, by tag | the transformed value | Yes |
 | `HookManager` actions | arguments, by tag | nothing | Yes |
 | `HostEventBridgeInterface` | a dot-separated event name and a positional payload | nothing | Contract only; adapters implement it |
-| `SignalDispatcherInterface` | any object | the same object, possibly modified | Contract only; governed dispatch, hierarchy, outbox and re-entrance guard live downstream |
 
 Explicit units of work (as opposed to reacting to something that already happened) go through the [command bus](./command-bus), not through hooks.
 

@@ -38,7 +38,7 @@ Audit sits **after** cache. A read that hits the cache skips the database and th
 
 ## The adapter's cache error contract
 
-`CacheSupport` (OSS) exposes `make`, `get`, `set`, `has`, `delete`, `deleteMany`, `getMany`, `setMany`, `purge` and `getOrSet`. Cache unavailability is a normal case, never an exceptional one: the methods return `false` or an empty array instead of throwing, because a cache backend is never assumed to be available. Callers handle a "miss" the same way whether it means "not cached" or "cache is down".
+`CacheSupport` (OSS) exposes `make`, `get`, `set`, `has`, `delete`, `deleteMany`, `getMany`, `setMany`, `purge` and `getOrSet`. Cache unavailability is a normal case, never an exceptional one: `make()` returns `null` and the other methods return `false` instead of throwing, because a cache backend is never assumed to be available. Callers handle a "miss" the same way whether it means "not cached" or "cache is down".
 
 ## Known limitations
 

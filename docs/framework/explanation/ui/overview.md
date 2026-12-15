@@ -41,7 +41,7 @@ The platform rules behind these values are in [Platform](/libraries/reference/pl
 - The emitted JSON is a second, stronger contract. A PHP rename that leaves the JSON unchanged is not a wire break; a change to the JSON shape is, and follows the same versioning rules ([Versioning and compatibility](/libraries/reference/versioning-and-compatibility)).
 - [`API-STABILITY.md`](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md) in the repository lists the public surface and the rules for changing it.
 - The contract reference is on this hub: [Page Composition Contract](../../reference/ui/composition-levels-and-capabilities), [UI Wire Contract](../../reference/ui/wire-contract) and [UI Stack & Design System](../../reference/ui/design-system-catalog).
-- The JSON schemas the library emits (`schema/page-contract.json`, `schema/fragment.json`) are published artifacts of each release.
+- The JSON schemas the library emits (`schema/page-contract.json`, `schema/page-props.json`, `schema/shared-props.json`, `schema/fragment.json`) are published artifacts of each release.
 - The generated reference of the `@api` surface is on this hub, built from each release tag: <a href="/api/middag-php-ui/latest/">middag-php-ui API reference</a> ([Documentation publication](/libraries/reference/publication#generated-api-reference)).
 - The [PHP-React map](../../reference/ui/php-react-map) lists each contract type and the `@middag-io/react` export that renders it.
 

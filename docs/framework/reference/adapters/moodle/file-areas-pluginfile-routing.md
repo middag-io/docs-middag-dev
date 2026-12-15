@@ -4,7 +4,7 @@ title: 'Moodle Adapter — File Areas & Pluginfile Routing'
 
 # File Areas & Pluginfile Routing
 
-Reference for declaring file areas and serving `pluginfile.php` requests through a typed definition and a handler contract instead of a hard-coded `switch`. Verified against `middag-php-moodle` `main@6aae04d` on 2026-11-04.
+Reference for declaring file areas and serving `pluginfile.php` requests through a typed definition and a handler contract instead of a hard-coded `switch`. Verified against `middag-php-moodle` `v2.0.0-rc.23` on 2026-12-15.
 
 ## Who does what
 
@@ -22,9 +22,9 @@ Extensions declare file areas through `getFileAreaDefinitions()`:
 ```php
 new FileAreaDefinition(
     name: 'attachments',
-    context_level: ContextLevel::System,
+    contextLevel: ContextLevel::System,
     handler: AttachmentsFileAreaHandler::class,
-    supports_preview: true,
+    supportsPreview: true,
     description: 'File attachments for items',
 )
 ```
@@ -32,11 +32,11 @@ new FileAreaDefinition(
 | Field                      | Type                                                  | Purpose                                                                        |
 | -------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `name`                     | `string`                                              | Area name without extension prefix; the `{filearea}` segment of the URL        |
-| `context_level`            | `ContextLevel` (default `System`)                     | Moodle context level the area is scoped to                                     |
+| `contextLevel`             | `ContextLevel` (default `System`)                     | Moodle context level the area is scoped to                                     |
 | `handler`                  | `?string` (class implementing `FileAreaHandlerInterface`) | Handler class; `null` means the consumer's default handler                 |
-| `supports_preview`         | `bool` (default `false`)                              | Whether the area supports Moodle's file preview and thumbnails                 |
+| `supportsPreview`          | `bool` (default `false`)                              | Whether the area supports Moodle's file preview and thumbnails                 |
 | `description`              | `string`                                              | Human-readable label for admin and debug tooling                               |
-| `min_moodle`, `max_moodle` | `?string`                                             | Version range (`isCompatible()`)                                               |
+| `minMoodle`, `maxMoodle`   | `?string`                                             | Version range (`isCompatible()`)                                               |
 
 File-area definitions are not generated into a static file: they are read at request time. Build tooling may emit documentation or validation from them, never the routing itself.
 
@@ -90,6 +90,7 @@ External plugins add their own areas through a hook the consumer exposes (the MI
 | `hasFiles()`, `countAreaFiles()`, `getAreaSize()`            | Area inspection                                             |
 | `isValidImage()`                                             | Check that a stored file is a usable image                  |
 | `getContent()`, `getContentFileHandle()`                     | Read file content                                           |
+| `getDraftAreaFiles()`, `prepareDraftArea()`, `saveDraftArea()`, `getDraftFileUrl()` | Draft-area handling                        |
 
 `UrlSupport::pluginfile(...)` builds the `pluginfile.php` URL for a context, component, file area, item id, path and file name.
 
