@@ -227,8 +227,56 @@
           ]
         },
         {
-          "label": "DI & Events",
+          "label": "Tutorial & How-to",
           "order": 2,
+          "files": [
+            "tutorials/moodle/getting-started",
+            "how-to/moodle/routes-and-controllers",
+            "how-to/moodle/persistence",
+            "how-to/moodle/inertia-pages",
+            "how-to/moodle/tasks-and-queue",
+            "how-to/moodle/hooks-and-events",
+            "how-to/moodle/settings",
+            "how-to/moodle/privacy"
+          ],
+          "labels": [
+            {
+              "file": "tutorials/moodle/getting-started",
+              "label": "Getting Started"
+            },
+            {
+              "file": "how-to/moodle/routes-and-controllers",
+              "label": "How-to: Routes & Controllers"
+            },
+            {
+              "file": "how-to/moodle/persistence",
+              "label": "How-to: Persistence"
+            },
+            {
+              "file": "how-to/moodle/inertia-pages",
+              "label": "How-to: Inertia Pages"
+            },
+            {
+              "file": "how-to/moodle/tasks-and-queue",
+              "label": "How-to: Scheduled & Queued Work"
+            },
+            {
+              "file": "how-to/moodle/hooks-and-events",
+              "label": "How-to: Hooks, Callbacks & Events"
+            },
+            {
+              "file": "how-to/moodle/settings",
+              "label": "How-to: Admin Settings"
+            },
+            {
+              "file": "how-to/moodle/privacy",
+              "label": "How-to: Privacy Provider"
+            }
+          ]
+        },
+        {
+          "label": "DI & Events",
+          "order": 3,
           "files": [
             "reference/adapters/moodle/di-bridge-mechanics",
             "reference/adapters/moodle/event-observation-detail"
@@ -246,7 +294,7 @@
         },
         {
           "label": "Routing & Navigation",
-          "order": 3,
+          "order": 4,
           "files": [
             "reference/adapters/moodle/routing-bridge-maturity",
             "reference/adapters/moodle/navigation-integration-detail",
@@ -269,7 +317,7 @@
         },
         {
           "label": "Config & Cache",
-          "order": 4,
+          "order": 5,
           "files": [
             "reference/adapters/moodle/settings-and-config-keys",
             "reference/adapters/moodle/config-schema-inventory",
@@ -292,7 +340,7 @@
         },
         {
           "label": "External Services & Data Migration",
-          "order": 5,
+          "order": 6,
           "files": [
             "reference/adapters/moodle/external-services-migration",
             "reference/adapters/moodle/import-repository-contract"
@@ -310,7 +358,7 @@
         },
         {
           "label": "Frontend & Codegen",
-          "order": 6,
+          "order": 7,
           "files": [
             "reference/adapters/moodle/frontend-build-detail",
             "reference/adapters/moodle/statics-generation"
@@ -426,6 +474,11 @@
             "explanation/ui/overview",
             "explanation/ui/architecture",
             "tutorials/ui/getting-started",
+            "how-to/ui/crud-page",
+            "how-to/ui/server-table",
+            "how-to/ui/form-validation",
+            "how-to/ui/actions-and-targets",
+            "how-to/ui/notifications",
             "reference/ui/composition-levels-and-capabilities",
             "reference/ui/design-system-catalog",
             "reference/ui/wire-contract",
@@ -443,6 +496,26 @@
             {
               "file": "tutorials/ui/getting-started",
               "label": "Getting Started"
+            },
+            {
+              "file": "how-to/ui/crud-page",
+              "label": "How-to: Build a CRUD Page with CrudBuilder"
+            },
+            {
+              "file": "how-to/ui/server-table",
+              "label": "How-to: Run a Server-Mode Table"
+            },
+            {
+              "file": "how-to/ui/form-validation",
+              "label": "How-to: Validate a Form and Show Its Errors"
+            },
+            {
+              "file": "how-to/ui/actions-and-targets",
+              "label": "How-to: Use Actions and Targets"
+            },
+            {
+              "file": "how-to/ui/notifications",
+              "label": "How-to: Show Notifications and Flash Messages"
             },
             {
               "file": "reference/ui/composition-levels-and-capabilities",
