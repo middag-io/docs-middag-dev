@@ -26,12 +26,12 @@ A `PageContract` is built from five layers:
 | Shell | `shell` | The macro frame of the experience, as a string. `PageBuilder` defaults to `product`, the default application frame every client registers; the default is part of the wire contract. |
 | Page | `page` (`PageMeta`) | Screen identity: key, title, subtitle, breadcrumbs and global actions. |
 | Layout | `layout.template` | The structural template, as a string. `PageBuilder` defaults to `stack`; `CrudBuilder` uses `stack`, and `sidebar` for `show`, with the regions `main` and `aside`. |
-| Regions | `layout.regions` | Named slots, each an ordered list of blocks. `CrudBuilder` uses `content`, and `aside` for `show`. |
+| Regions | `layout.regions` | Named slots, each an ordered list of blocks. `CrudBuilder` uses `content`, and `main` plus `aside` for `show`. |
 | Blocks | `BlockDescriptor` | A typed widget: `type`, `key`, `data`, with optional `variant`, `title`, `subtitle`, `actions`, `meta`, `poll`, `deferred` and `remember`. |
 
 `entities` maps an entity type to a route pattern; blocks resolve entity references against it. `{id}` in a pattern is the placeholder for the entity id, for example `{"user": "/users/{id}"}`. `PageBuilder::entities()` and `CrudBuilder::entities()` set the map, and each pattern goes through the [URL scheme guard](#url-fields) when it is set. The map must have string keys: a list such as `['/users/{id}']` would serialize as a JSON array, so it is rejected.
 
-Every block method of `BlockBuilder`, `RegionBuilder` and `RegionBuilderInterface` takes an optional last parameter `title` (a string or a [`Translatable`](#opaque-data)), which fills the block `title`.
+Every named block constructor of `BlockBuilder`, `RegionBuilder` and `RegionBuilderInterface` takes an optional last parameter `title` (a string or a [`Translatable`](#opaque-data)), which fills the block `title`. The generic `block()` takes no `title`.
 
 `help` (`{title, body, learnMore?}`) and `inspector` (an [`InspectorDescriptor`](https://github.com/middag-io/middag-php-ui/blob/main/src/Inspector/InspectorDescriptor.php): `endpoint`, a `width` in pixels and an optional `poll`) carry the page help and the inspector; `PageBuilder::build()` fills them from `help()` and `inspector()`.
 
@@ -330,7 +330,7 @@ On the client, `@middag-io/ui-contracts` keeps the control enums strict and lets
 
 ## What the Community client renders
 
-The open-source React client (`@middag-io/react`, as of `0.58.0`) reads most of the wire. A test in its repository fails when a key of the published schemas is neither read nor listed as ignored. These are the keys it does not render today, with the reason:
+The open-source React client (`@middag-io/react`, as of `0.69.0`) reads most of the wire. A test in its repository fails when a key of the published schemas is neither read nor listed as ignored. These are the keys it does not render today, with the reason:
 
 | Key | Reason |
 | --- | --- |
@@ -338,7 +338,6 @@ The open-source React client (`@middag-io/react`, as of `0.58.0`) reads most of 
 | `FormPanelBlockData.steps`, `multiStep`, `FormStep.help` | Multi-step forms are not rendered. |
 | `PageContract.help`, `PageContract.inspector`, `PageProps.help`, `PageProps.inspector` | Rendered by the commercial client only. |
 | `PageProps.editablePanel` | The Community client exports the panel components, but none of its shells mounts them; the config is read by a shell that does. |
-| `PageContract.version` | The client validates the shape and does not branch on the version. |
 | `BlockDescriptor.deferred` | The client reads `meta.lazyProp`, not the flag. |
 | `NavigationNode.drilldown` | A hint for the client shell; the Community shells do not read it. |
 | `TableDisplayOptions.selectable`, `searchable`, `sortColumn`, `sortDirection`; `Column.formatOptions`, `DenseTableColumnDef.formatOptions`; `Pagination.lastPage`, `DenseTablePagination.lastPage` | Table display options and format options are not read; the last page is derived from the total and the page size. |
@@ -351,4 +350,4 @@ The open-source React client (`@middag-io/react`, as of `0.58.0`) reads most of 
 
 The contract does not guarantee that a particular host or client renders every block type, layout or shell; that is the client registry's job. Rendering, HTTP transport and host wiring live in `middag-io/framework`, the host adapters and the client. See [Page composition contract](./composition-levels-and-capabilities) for the builder levels and [ui architecture](../../explanation/ui/architecture) for the package boundaries.
 
-Verified against `middag-php-ui@2a45e1c` (tag `v2.0.0-rc.8`) and `@middag-io/react` `0.58.0` on 2026-12-07.
+Verified against `middag-php-ui` tag `v2.0.0-rc.9` and `@middag-io/react` `0.69.0` on 2026-12-15. On the client's `main`, `PageContract.version` is read: a contract version the client does not know reloads the page once, and the invalid-contract diagnostic renders if the same version comes back ([UI-005](https://github.com/middag-io/middag-php-ui/blob/main/docs/decisions/UI-005-contract-version-check.md)).

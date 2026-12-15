@@ -36,7 +36,7 @@ Each row gives:
 
 The nested `$defs` of a block's `data` (columns, filters, sections, items, series and so on) are rendered by the block component of that row.
 
-`CrudBuilder` ([`src/Table/CrudBuilder.php`](https://github.com/middag-io/middag-php-ui/blob/main/src/Table/CrudBuilder.php)) composes these blocks: `dense_table` on the index page, `form_panel` on create and edit, `detail_panel` on show. It adds no block type of its own.
+`CrudBuilder` ([`src/Table/CrudBuilder.php`](https://github.com/middag-io/middag-php-ui/blob/main/src/Table/CrudBuilder.php)) composes these blocks: `dense_table` on the index page, `form_panel` on create and edit, and `detail_panel` (region `main`) with `activity_timeline` (region `aside`) on show. It adds no block type of its own.
 
 ## Form schema nodes
 
@@ -120,4 +120,4 @@ A lazy field loads its module the first time it renders. A `component` that `For
 | `RegionUpdate` | `RegionUpdate::replace()`, `append()`, `prepend()`, `update()`, `remove()` ([`src/Region/RegionUpdate.php`](https://github.com/middag-io/middag-php-ui/blob/main/src/Region/RegionUpdate.php)) | No renderer. |
 | `TableConfig` | `TableBuilder::make()` … `build()` ([`src/Table/TableBuilder.php`](https://github.com/middag-io/middag-php-ui/blob/main/src/Table/TableBuilder.php)), sent through `Fragment::table()` | No renderer. A table on a page travels as a `dense_table` block instead. |
 
-Checked against `middag-php-ui@ca58b93` (tag `v2.0.0-rc.7`) and `@middag-io/react` `0.57.0` on 2026-12-04.
+Checked against `middag-php-ui` tag `v2.0.0-rc.9` and `@middag-io/react` `0.69.0` on 2026-12-15.

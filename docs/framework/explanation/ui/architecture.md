@@ -30,11 +30,11 @@ The library's `src/` is organized by **UI concern**, each a top-level directory:
 
 | Concern | What it carries |
 |---|---|
-| `Action/` | The canonical `Action` value object + its discriminated `ActionTarget` (link / route / request / panel). |
+| `Action/` | The canonical `Action` value object + its discriminated `ActionTarget` (link / route / request / panel / modal). |
 | `Block/` | Content blocks (`BlockBuilder`, `BlockDescriptor`) and the `Section` layout primitive. |
 | `Condition/` | The `Condition` value object (field visibility/requirement rules). |
 | `EditablePanel/` | The editable side-panel descriptor that an action of kind `panel` opens. |
-| `Envelope/` | The response envelope around a contract. |
+| `Envelope/` | `ContractEnvelopeInterface`, the single contract `VERSION` shared by the page and fragment envelopes. |
 | `Form/` | The form model — `FieldDefinition`, `Group`, form state, validation errors (`FormErrors`, `FieldMessage`, `FormErrorBags`) and renderer contracts. |
 | `Inspector/` | Detail/inspector view contracts. |
 | `Navigation/` | Navigation nodes, the `NavigationTree` payload and registries. |
@@ -42,11 +42,11 @@ The library's `src/` is organized by **UI concern**, each a top-level directory:
 | `Region/` | Page regions and fragments (partial updates). |
 | `Schema/` | `SchemaRegistry` — the single source of truth for the emitted JSON schemas. `@internal`: it supports schema export inside the package. |
 | `Table/` | Tables and the CRUD builder. |
-| `Shared/` | Cross-cutting `Enum/` (closed catalogs), `ValueObject/` (readonly value objects, including the shared props `SharedProps`, `SharedAuth`, `SharedTheme` and `FlashMessages`), `Concerns/` (shared traits; `Concerns/ProvidesJsonSchema` and `Concerns/AssertsStringList` are `@internal`). |
+| `Shared/` | Cross-cutting `Enum/` (wire vocabularies; each wire enum is classified open or control), `ValueObject/` (readonly value objects, including the shared props `SharedProps`, `SharedAuth`, `SharedTheme` and `FlashMessages`), `Concerns/` (shared traits; `Concerns/ProvidesJsonSchema` and `Concerns/AssertsStringList` are `@internal`). |
 
 Inside each concern, `@api` interfaces live in a `Contract/` sub-namespace (suffix `Interface`), fluent builders return `static` and produce value objects, and leaf value objects are `final readonly`. A value object paired with a dedicated `*Interface` extension seam may be `readonly` (non-`final`).
 
-The wire value objects form an intentionally interlinked cluster — an envelope can embed any payload, an `ActionResult` carries either a full page contract or a partial fragment, a `CrudBuilder` emits a page contract — so "concern" here is an organizational axis, **not** an acyclic dependency boundary. The cross-references between concerns are inherent to the domain, not a layering defect.
+The wire value objects form an intentionally interlinked cluster — an envelope can embed any payload, an `ActionResult` carries fragments and the keys of blocks to refresh, a `CrudBuilder` emits a page contract — so "concern" here is an organizational axis, **not** an acyclic dependency boundary. The cross-references between concerns are inherent to the domain, not a layering defect.
 
 ## Composition levels
 
@@ -54,7 +54,7 @@ The builders meet the caller at whatever level of control is needed — see [Pag
 
 ## Wire contract and JSON schemas
 
-The JSON schemas emitted under `schema/` (`page-contract.json`, `fragment.json`) are **published artifacts**: the `@middag-io/react` client and other consumers codegen against them. `SchemaRegistry` (in `Schema/`) is the single source of truth; `bin/emit-schemas.php` writes the files, and `composer check` runs it with `--check` to fail on drift. The schemas are strict — every value object is `additionalProperties:false` (only passthrough bags such as block `data`/`meta`, a fragment `payload` and parameter maps are open), and discriminated unions (like `ActionTarget`) use `oneOf` on a `kind` const — so the contract stays a small, stable, machine-checkable wire format. [UI-002](https://github.com/middag-io/middag-php-ui/blob/main/docs/decisions/UI-002-page-contract-composition-model.md) records why; [UI wire contract](../../reference/ui/wire-contract) is the full specification.
+The JSON schemas emitted under `schema/` (`page-contract.json`, `page-props.json`, `shared-props.json`, `fragment.json`) are **published artifacts**: the `@middag-io/react` client and other consumers codegen against them. `SchemaRegistry` (in `Schema/`) is the single source of truth; `bin/emit-schemas.php` writes the files, and `composer check` runs it with `--check` to fail on drift. The schemas are strict — every value object is `additionalProperties:false` except the `SharedProps` and `PageProps` roots, `PageMeta` and the `FormErrors`/`FormErrorBags` maps (plus passthrough bags such as block `data`/`meta`, a fragment `payload` and parameter maps), and discriminated unions (like `ActionTarget`) use `oneOf` on a `kind` const — so the contract stays a small, stable, machine-checkable wire format. [UI-002](https://github.com/middag-io/middag-php-ui/blob/main/docs/decisions/UI-002-page-contract-composition-model.md) records why; [UI wire contract](../../reference/ui/wire-contract) is the full specification.
 
 ## Why the first-party client is React and ReUI
 
