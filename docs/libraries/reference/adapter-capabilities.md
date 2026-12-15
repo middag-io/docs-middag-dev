@@ -52,4 +52,10 @@ A capability answer picks between two assertions in the kit; it never skips a cl
 
 ## Demo application
 
-`middag-io/demo-standalone`: pending — filled by the demo docs batch.
+`middag-io/demo-standalone` is not a host adapter and answers none of the questions. Its two host shells run the same application on the adapters' answers, and their CI jobs prove the behaviour on a real site. See [Demo Application](/framework/reference/demo-standalone/).
+
+- **Session.** On the standalone target the shell's login calls the framework's `SessionAuthenticator::login()`, which migrates the session. On Moodle and WordPress, where `supportsRegenerate()` is `false`, no shell file logs a user in or out: the host does.
+- **Token id.** The Moodle shell runs on one `sesskey` per session. The WordPress shell uses the page action `middag-helpdesk:middag` and `wp_rest` on REST; its tests refuse the page nonce of another user, and the nonce of a second framework-based plugin on the same site.
+- **Cache.** The Moodle shell declares the MUC area `app` in `db/caches.php` for `cache.app`.
+- **Queue and schedule.** On Moodle, `async` is an adhoc task per message and each `#[RecurringCommand]` is a scheduled task class. On WordPress, `async` runs on Action Scheduler, the SLA sweep's cron expression (`*/5 * * * *`) needs Action Scheduler, and the daily reminder runs on WP-Cron.
+- **Database.** The standalone target runs on SQLite. CI runs the Moodle shell on PostgreSQL 17 (Moodle 4.5 and 5.3) and the WordPress shell on MySQL 8.4 (WordPress 7.0 and 7.1).

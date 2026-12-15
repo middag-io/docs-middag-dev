@@ -95,4 +95,15 @@ A type with no stability tag is `@internal`. The capability answers of each port
 
 ## Demo application
 
-`middag-io/demo-standalone`: pending — filled by the demo docs batch.
+`middag-io/demo-standalone` uses the framework the Symfony way, and the same classes run on the three targets. See [Demo Application](/framework/reference/demo-standalone/).
+
+| Pattern | Where the demo uses it |
+| ------- | ---------------------- |
+| `#[Route]` | On the controllers of `domain/Http/`, with paths relative to a prefix the shell owns (`/tickets`, never `/local/middaghelpdesk/tickets`). |
+| `#[MapRequestPayload]`, `#[MapQueryString]`, `#[MapUploadedFile]` | `POST /api/tickets/dto` binds the typed `TicketDto`; the ticket queue maps its query string to `TicketQueueParams`; the attachment upload receives an `UploadedFile`. |
+| Messenger | Handlers carry `#[AsMessageHandler]`; `EscalateSlaCommand` and `MailNewTicketCommand` carry `#[AsMessage(transport: 'async')]`. The standalone worker is `messenger:consume async scheduler_default`, with `messenger:failed:show` and `debug:scheduler` beside it. On Moodle and WordPress the same messages run on adhoc tasks or Action Scheduler. |
+| Event listeners | `#[AsEventListener]`, for example the listener of `TicketCreated` that sends the new-ticket mail through the bus. |
+| Login throttling | The standalone login limits failed attempts with `symfony/rate-limiter` on two keys, email plus client IP and client IP alone, as Symfony's login throttling does. |
+| Bundle | `domain/` plays the part of a bundle: one module class, `HelpdeskModule`, registers it, and each shell plays the part of the application that owns the kernel and the entry point. |
+
+Where the demo departs from Symfony, the framework does: access is `#[Auth]` with a capability key, not `#[IsGranted]`, and the schedule is `#[RecurringCommand]` on a command object (`cron: '*/5 * * * *'` and `every: '1 day'`), not `#[AsCronTask]`.

@@ -78,4 +78,14 @@ WordPress calls a plugin from hook callbacks, shortcodes, `uninstall.php` and WP
 
 ## Demo application
 
-`middag-io/demo-standalone`: pending — filled by the demo docs batch.
+`middag-io/demo-standalone` shows the Laravel-shaped APIs of the framework in one application that runs on the three targets. See [Demo Application](/framework/reference/demo-standalone/).
+
+| Laravel | In the demo |
+| ------- | ----------- |
+| `FormRequest` with `rules()` | `CreateTicketRequest` extends `AbstractFormRequest` with a `rules()` array on `POST /api/tickets`; access is `#[Auth]` on the action, not `authorize()`. |
+| Eloquent model | The models of `domain/Persistence/Model/` extend the abstract `HelpdeskModel`, on the framework's `Model`, with `$fillable`, `$hidden`, a global scope through `#[ScopedBy]` and a `CastsAttributes` cast. Only the repositories touch them; the rest of the domain receives entities. |
+| Service provider and package discovery | `HelpdeskModule` registers `domain/`, which carries its own routes (`#[Route]`), translations and schema (`#[Table]`); each shell lists the module instead of a provider. |
+| Facades | None in `domain/`: hooks come by injection of `HookManagerInterface`. Each host shell declares its own facade slot, because a plugin never uses the default one. |
+| `queue:work` | `composer worker:consume` (`messenger:consume async scheduler_default`) on the standalone target; Moodle's cron or Action Scheduler on the hosts. |
+| Task scheduling | `#[RecurringCommand(cron: '*/5 * * * *')]` on `SweepSlaCommand` and `#[RecurringCommand(every: '1 day')]` on `RemindStaleTicketsCommand`. |
+| The Vite helper | The `InertiaConfiguration` of each host shell reads the Vite manifest of `ui/dist/` and renders the entry script and stylesheet tags under the plugin's URL. |

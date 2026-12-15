@@ -87,4 +87,16 @@ Not included: rate limiting, trusted proxies, clickjacking and CSP headers, uplo
 
 ## Demo application
 
-`middag-io/demo-standalone`: pending — filled by the demo docs batch.
+`middag-io/demo-standalone` keeps the defaults of the framework and of each adapter: no shell implements or decorates a security port, and `#[Csrf(disabled: true)]` and `#[Cors]` appear nowhere in `domain/` or `shells/`. The rules are in [DEMO-002](https://github.com/middag-io/middag-php-demo-standalone/blob/main/docs/decisions/DEMO-002-shell-boundary.md); how to run each target is in [Demo Application](/framework/reference/demo-standalone/).
+
+| Point | Standalone | Moodle | WordPress |
+| ----- | ---------- | ------ | --------- |
+| Login | The shell's `LoginController` (`GET /login`, `POST /login`, `POST /logout`), over the framework's `SessionAuthenticator` and a password hash. Failed attempts are limited per email and client IP (5 per minute) and per client IP (20 per minute), with 429 and `Retry-After`. | Moodle's login; no shell file calls `require_login()`. | `wp-login.php`. |
+| CSRF | The Symfony token, on every unsafe request of a session, the anonymous login POST included. | Moodle's `sesskey`. | The nonce of the page action `middag-helpdesk:middag`, which the ui sends as `X-CSRF-Token`; REST routes take `wp_rest`. |
+| `helpdesk:access` (tickets, customers, attachments, dashboard, API) | The seeded `demo@middag.io` and `agent@middag.io` logins. | `local/middaghelpdesk:access`, archetype `manager`. | `middag_helpdesk_access`: `administrator` and the plugin role `middag_helpdesk_agent`. |
+| `helpdesk:supervise` (agent panel, parity page) | The seeded `demo@middag.io` login. | `local/middaghelpdesk:supervise`, archetype `manager`. | `middag_helpdesk_supervise`: `administrator`. |
+
+- **Public routes.** Every domain route names a capability, except the help page (`help.index`, GET). The standalone target adds only its login and logout routes. An access test on the compiled routes of each target fails on any other public route and on any CSRF-exempt route.
+- **Refusals.** An unsafe request without a valid token is 403 `csrf_token_mismatch` on every target. A user without the capability is refused, and a host account with no help-desk capability gets 403 on `/tickets` on the three targets (the core E2E suite).
+- **Capability maps.** Each host maps a domain key only onto the plugin's own capability, never a core one; a key the map does not know is denied.
+- **Test users and secrets.** Seeders of test users are never shipped, and no password is a constant: it comes from `DEMO_USER_PASSWORD` or is generated and printed once. An installed artifact creates no demo data and no login.
