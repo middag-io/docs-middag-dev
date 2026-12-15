@@ -125,7 +125,7 @@ Each change reloads only the `contract` page prop with an Inertia partial reload
 A filter of the table payload has a `key`, a `label`, a `type` and, for a choice, `options` (`value` and `label`, both strings). The `type` on the wire is `select`, `multiselect` or `date_range`.
 
 - `FilterDefinition` with `FilterType::Select` or `FilterType::DateRange` gives a valid entry. `FilterType` has no `multiselect` case: write that entry as an array, `['key' => 'priority', 'label' => 'Priority', 'type' => 'multiselect', 'options' => [...]]`.
-- The other `FilterType` values (`text`, `date`, `boolean`, `number_range`) and the `placeholder` and `default` of `FilterDefinition` are not part of the `dense_table` filter shape. The schema refuses them, and so does `ContractPage`.
+- The other `FilterType` values (`text`, `date`, `boolean`, `number_range`) and the `placeholder` and `default` of `FilterDefinition` are not part of the `dense_table` filter shape. The published schema refuses them; `ContractPage` refuses the other `type` values and drops `placeholder` and `default`.
 - A filter `key` must match `^[A-Za-z0-9_]+$`: it is the last part of `tickets[filter][<key>]`. `BlockDescriptor` throws an `InvalidArgumentException` for any other key.
 
 ## 5. Add row actions that depend on the row

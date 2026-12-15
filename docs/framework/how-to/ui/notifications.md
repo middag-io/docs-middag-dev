@@ -34,7 +34,7 @@ public function store(InvoiceRequest $request): RedirectResponse
 - `flash($level, $message)` of the framework's `AbstractController` adds to the session's flash bag. Two calls for one level give a list of two messages. It throws a `LogicException` when the request has no session.
 - On the next request, the framework shares the flash bag as the `flash` prop, a `FlashMessages` map from level to a list of strings, for example `{"success": ["Invoice created."]}`. Reading it empties the bag.
 - The only levels are `success`, `error`, `info` and `warning`. Another key, a value that is not a string and a blank string are dropped.
-- `FlashProvider` shows one toast per message, with the toast style of its level, on each visit that brings a new `flash`.
+- `FlashProvider` shows one toast per message, with the toast style of its level, on each visit that brings a new `flash`. A `flash` identical to the previous visit's shows no toast.
 
 A failed validation adds its own `error` flash message, the message of the `MiddagValidationException` ([Validate a form and show its errors](/framework/how-to/ui/form-validation#_3-validate-on-the-server)).
 

@@ -44,7 +44,7 @@ $schema = [
         new FormFieldNode('coupon', FormComponent::Text, [
             'label' => 'Coupon',
             'helpText' => 'Eight letters or digits.',
-            'validation' => ['pattern' => '[A-Z0-9]{8}', 'patternMessage' => 'Use eight capital letters or digits.'],
+            'validation' => ['pattern' => '^[A-Z0-9]{8}$', 'patternMessage' => 'Use eight capital letters or digits.'],
         ]),
     ]),
 ];
@@ -52,7 +52,7 @@ $schema = [
 
 - Use snake_case keys. The key is the field's name in `values`, in the submitted payload and in the error map; the framework keys its errors by the name the client sent.
 - Every prop key is camelCase, and `label` is required. The common props are `label`, `placeholder`, `helpText`, `required`, `disabled`, `readOnly`, `validation` (`minLength`, `maxLength`, `pattern`, `patternMessage`) and the conditions `visibleWhen`, `hiddenWhen`, `requiredWhen` and `disabledWhen`.
-- A `pattern` is a regular expression without delimiters or flags. The client tests it against the whole value.
+- A `pattern` is a regular expression without delimiters or flags. The schema means a whole-value match, and the server anchors it, but the `0.69.0` client does not: it accepts a value that only contains a match. Write `^` and `$` yourself, as in the example.
 - `select`, `radio`, `multiselect` and `native_select` take `options`, each `{value, label}` with string values.
 - `FormGroupNode` lays its children out in 1 or 2 columns; any other number throws an `InvalidArgumentException`. `FormSectionNode` takes a label and an optional `defaultCollapsed`.
 

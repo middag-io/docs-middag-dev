@@ -76,7 +76,7 @@ defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_acmehello';
 $plugin->version = 2026121500;
-$plugin->requires = 2024100700; // Moodle 4.5.
+$plugin->requires = 2024100700; // Moodle 4.5.0; the adapter is tested from 4.5.17.
 $plugin->supported = [405, 503];
 $plugin->maturity = MATURITY_ALPHA;
 $plugin->release = '0.1.0';
@@ -430,7 +430,11 @@ Create `lib.php`. It registers the autoloader and adds the status check that com
 
 defined('MOODLE_INTERNAL') || die();
 
-require_once __DIR__ . '/vendor/autoload.php';
+// Moodle loads every plugin's lib.php: without vendor/ the site would fail on
+// every admin page, not only on this plugin's.
+if (is_readable(__DIR__ . '/vendor/autoload.php')) {
+    require_once __DIR__ . '/vendor/autoload.php';
+}
 
 /**
  * @return list<\Middag\Moodle\Runtime\MoodleLibraryVersionCheck>
