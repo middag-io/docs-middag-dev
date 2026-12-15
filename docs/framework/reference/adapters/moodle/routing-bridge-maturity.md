@@ -4,7 +4,7 @@ title: 'Moodle Adapter — Routing Bridge & Component Maturity'
 
 # Routing Bridge Component Maturity
 
-Reference for the Moodle adapter's (`middag-io/moodle`, [middag-php-moodle](https://github.com/middag-io/middag-php-moodle)) routing: which pieces are the framework's own router adapted to Moodle, which are the bridge to Moodle's native router, and the code-verified maturity of each. Verified against `middag-php-moodle` `v2.0.0-rc.15`.
+Reference for the Moodle adapter's (`middag-io/moodle`, [middag-php-moodle](https://github.com/middag-io/middag-php-moodle)) routing: which pieces are the framework's own router adapted to Moodle, which are the bridge to Moodle's native router, and the code-verified maturity of each. Verified against `middag-php-moodle` `v2.0.0-rc.23` on 2026-12-15.
 
 ## The model
 
@@ -43,11 +43,11 @@ Confusing this pair with the Moodle-native-router bridge (because of the `Moodle
 
 `proxyRequest(string $kernel, object $request, object $response, string $path = ''): ResponseInterface` forwards the PSR-7 request Moodle's router passes to the route to the product kernel class `$kernel` (`Kernel::handleRequest()`), the same controllers, authorization and middleware as a request to the plugin's own entry point.
 
-- **What is forwarded:** the whole request: method, query string, headers, cookies, parsed and raw body, uploaded files, attributes, protocol version and server params.
+- **What is forwarded:** the whole request: method, query string, headers, cookies, parsed and raw body, uploaded files, attributes, protocol version and server params. An attribute whose name starts with `_` is reserved by the kernel and is not forwarded.
 - **What changes:** the URI path becomes `/api/{path}`, still encoded, so the framework router decodes it once. `SCRIPT_NAME` and `SCRIPT_FILENAME` are emptied, `PHP_SELF` is set to the forwarded path and `ORIG_SCRIPT_NAME` is removed, so no base path is derived from `r.php`.
 - **What it repairs:** Moodle's router changes the request first. The proxy rebuilds the query params from the raw URI query string and re-parses a form body Moodle emptied.
 - **No streaming:** the response is converted with the PSR-7 bridge, so a `StreamedResponse` is buffered and a `BinaryFileResponse` is read from the file. Serve a download or a stream from the plugin's own entry.
-- **The response:** status and reason phrase, every header value (a header the kernel sets replaces the host header of the same name; other host headers stay) and the body stream are copied onto the response Moodle supplied. A failure inside the kernel gives a generic 500 JSON body; details go to the debug trace, never to the client.
+- **The response:** status and reason phrase, every header value (a header the kernel sets replaces the host header of the same name; other host headers stay) and the body stream are copied onto the response Moodle supplied. A failure of the bridge gives the framework's error envelope with status 500 and no detail; the detail goes to the plugin's error log, never to the client.
 
 Limits on `r.php` that the proxy cannot lift:
 

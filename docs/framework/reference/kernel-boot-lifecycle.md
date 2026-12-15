@@ -18,9 +18,9 @@ There are two phases, split by the compile.
 4. `FrameworkDefaults::register()`. Every default is guarded, so a binding the host or the product made wins.
 5. `KernelPasses::register()`: the framework's compiler passes and Symfony's event dispatcher.
 
-In the standalone composition, `config/services.php` loads after discovery, so its definitions win, and each module's container extension is registered and loaded and its `build()` adds compiler passes.
+Whenever a project root is given, `config/services.php` loads right after discovery, so its definitions win over discovered ones. In the standalone composition, each module's container extension is also registered and loaded, and its `build()` adds compiler passes.
 
-**The compile.** The container compiles at most once per boot. Circular dependencies are rejected by Symfony's own compile, and no lazy-proxy escape hatch is offered: a cycle means refactoring, not wrapping the dependency in a proxy.
+**The compile.** The container compiles at most once per boot. Circular dependencies are rejected by Symfony's own compile. Refactor a cycle rather than hiding it behind a `#[Lazy]` proxy.
 
 **After the compile**, the container is frozen:
 
@@ -55,7 +55,7 @@ A host with a writable cache directory (Moodle's `localcachedir`, WordPress uplo
 
 ## Services are private
 
-Discovered services and framework defaults are private. They are reached by injection or through a service locator, never by id from outside. What is public: ids tagged `middag.host_entry`, the ids `HostVisibilityPass` lists (the HTTP kernel, the request stack, the validator, the logger, the hook locator and the hook manager), facade accessors, controllers and the synthetic services. A host that reads one of its own services by id tags it `middag.host_entry`. `setPublic(true)` appears only in `HostVisibilityPass`.
+Discovered services and framework defaults are private. They are reached by injection or through a service locator, never by id from outside. What is public: ids tagged `middag.host_entry`, the ids `HostVisibilityPass` lists (the HTTP kernel, the request stack, the validator, the logger, the hook locator and the hook manager), facade accessors, controllers and the synthetic services. A host that reads one of its own services by id tags it `middag.host_entry`. Apart from the synthetic services (`ContainerFactory`) and the test-only service locator (`TestServiceContainerPass`), only `HostVisibilityPass` calls `setPublic(true)`.
 
 ## Modules
 
@@ -93,7 +93,7 @@ A consumer binds whichever fits its own governance, or writes its own. `FailedMo
 | Declaring a binding in `boot()` | The graph is frozen after the compile. Bindings belong before it. |
 | `new Service()` in `boot()` instead of resolving it | It bypasses autowiring, testability and the facade wiring. |
 | Reading a service by id without `middag.host_entry` | Services are private; tag the one a host must read. |
-| Calling `setPublic(true)` yourself | Only `HostVisibilityPass` makes a service public. |
+| Calling `setPublic(true)` yourself | Apart from the synthetic services and the test-only locator, only `HostVisibilityPass` makes a service public. |
 | A circular dependency | Rejected at compile by design; refactor instead of reaching for a proxy. |
 | Catching a module's `boot()` exception yourself | It hides a structural failure and bypasses the failed-module registry. |
 | Using a module after its `boot()` failed | Its state is unknown; isolation means skip it, not keep partially using it. |

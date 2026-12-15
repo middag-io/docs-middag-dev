@@ -42,6 +42,18 @@ At the 2026-11-04 review (`middag-react/main@56f72c697f79da42c4b811f272053a5d1e6
 
 An unknown `ActionIntent` is drawn as `danger` on purpose: an action the client cannot classify is treated as destructive, so it never looks safer than it is.
 
+### Divergences under change
+
+The crossing found five places where the vocabulary and the tokens do not line up. The changes are decided and wait for a confirmation of the UI and UX design before they start:
+
+| Divergence | Decided change |
+| --- | --- |
+| `ActionIntent` `success`, `warning` and `info` have no button style of their own. | The client gains button variants on the `success`, `warning` and `info` roles. |
+| `ActionIntent` `link` falls back to the block's default button, although the button has a `link` variant. | The client maps `link` to the `link` variant. |
+| One role, three names: `Tone` `danger`, `NotificationLevel` `error`, and the design role `destructive`. | `NotificationLevel` `error` is renamed `danger` before `2.0.0`, in `middag-io/ui` and the client together. |
+| `Size` `xs` and `full` of a modal, and every panel width, use fixed values outside the tokens. | The client adds dialog and panel width tokens for those sizes. |
+| `DeltaDirection` `negative` uses `destructive`, where `Tone` `danger` text uses the contrast-tuned `destructive-text`. | The client uses `destructive-text`. |
+
 ## Client stack rationale
 
 Why the first-party client is React + TypeScript with ReUI, and what that choice costs, is explained in [ui architecture](../../explanation/ui/architecture#why-the-first-party-client-is-react-and-reui). The wire contract does not depend on that choice: another renderer can consume the same JSON; see [UI wire contract](./wire-contract).

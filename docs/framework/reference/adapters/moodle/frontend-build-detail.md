@@ -4,13 +4,13 @@ title: 'Moodle Adapter — Frontend Build & Theme Bridge'
 
 # Frontend Build & Theme Bridge
 
-Reference for how a compiled frontend (React and Inertia, built by the consumer) is hosted on a Moodle page: the adapter's host-page bridge, the theme-color bridge, and the consumer-side AMD build. Verified against `middag-php-moodle` `main@6aae04d` on 2026-11-04.
+Reference for how a compiled frontend (React and Inertia, built by the consumer) is hosted on a Moodle page: the adapter's host-page bridge, the theme-color bridge, and the consumer-side AMD build. Verified against `middag-php-moodle` `v2.0.0-rc.23` on 2026-12-15.
 
 These mechanisms adapt to Moodle itself (Moodle's page pipeline, theme settings and AMD loader), which is why they live in the Moodle adapter and the consumer rather than in `middag-io/ui`. The page contract the frontend renders is `middag-io/ui`'s concern (see [UI Wire Contract](../../ui/wire-contract)); the product shell and visual identity belong to the consuming product.
 
 ## Host-page bridge (adapter)
 
-`Http\Inertia\MoodleInertiaBootstrap::registerHooks()` wires the framework's Inertia runtime into Moodle. The conventions are per component and product-agnostic:
+`Http\Inertia\MoodleInertiaBootstrap::configuration($router, $component)` builds the framework's `InertiaConfiguration` for the plugin: the compiled bundle path, the URL generator over the plugin's router and the first-visit HTML bootstrap inside Moodle's page layout. The conventions are per component and product-agnostic:
 
 | Convention                    | Value                                                                                                                                     |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |

@@ -30,7 +30,9 @@ The options are typed named parameters and nothing else: no options array, no bu
 | `accessDefault` | required | `RequireLogin` with an authenticator, `Public` with `NoAuthenticator::None`; any other pair fails. |
 | `environment` | `dev` with debug, else `prod` | `dev`, `test`, `prod` or an alias. |
 | `cookie` | `new SessionCookieOptions()` | Session cookie name, lifetime, path, domain, `secure`, `sameSite`. Always `HttpOnly`. |
-| `trustedProxies`, `trustedHeaders` | none | IPs, CIDR ranges or `PRIVATE_SUBNETS`; a wildcard, `REMOTE_ADDR` or any `/0` fails. |
+| `flashBag` | `new FlashBag()` | The session flash bag; pass `new AutoExpireFlashBag()` for messages that last one request. |
+| `trustedProxies` | none | IPs, CIDR ranges or `PRIVATE_SUBNETS`; a wildcard, `REMOTE_ADDR` or any `/0` fails. |
+| `trustedHeaders` | `X-Forwarded-For` \| `X-Forwarded-Port` \| `X-Forwarded-Proto` (`DEFAULT_TRUSTED_HEADERS`) | A `Request::HEADER_*` bit set. |
 | `trustedHosts` | none | Host regexes; required when `debug` is false. |
 | `renderer`, `logger` | framework defaults | The logger is always wrapped in `RedactingLogger`. |
 | `modules` | `[]` | A closed list of `AbstractModule` classes. |

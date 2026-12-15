@@ -4,7 +4,7 @@ title: 'Moodle Adapter — Event Observation: Inbound, Outbound & Naming'
 
 # Event Observation: Inbound, Outbound & Naming
 
-Reference for how Moodle events reach consumer code (inbound) and how consumer activity reaches Moodle's logstore (outbound). Verified against `middag-php-moodle` `main@6aae04d` on 2026-11-04.
+Reference for how Moodle events reach consumer code (inbound) and how consumer activity reaches Moodle's logstore (outbound). Verified against `middag-php-moodle` `v2.0.0-rc.23` on 2026-12-15.
 
 ## What ships where
 
@@ -22,9 +22,9 @@ Reference for how Moodle events reach consumer code (inbound) and how consumer a
 
 ## Outbound: consumer activity into Moodle's logstore
 
-Extensions declare `getEventDefinitions()` returning `EventDefinition` objects (`name`, `crud`, `edulevel`, `objecttable`, `description`, `min_moodle`, `max_moodle`). The static generator writes the `db/events.php` entries and one class per definition under the consumer's `classes/event/`, extending `\core\event\base` (see [Static Generation](./statics-generation)).
+Extensions declare `getEventDefinitions()` returning `EventDefinition` objects (`name`, `crud`, `edulevel`, `objecttable`, `description`, `minMoodle`, `maxMoodle`). The adapter ships no generator: the consumer's own tooling renders the `db/events.php` entries from each definition's `toMoodleArray()` and one class per definition under the consumer's `classes/event/`, extending `\core\event\base` (see [Static Generation](./statics-generation)).
 
-Generated class names come from `EventDefinition::getEventClassname($plugin_name, $extension)`: `\{plugin_name}\event\{extension}_{name}`, with no extension prefix for `core`. With `name` written as `{entity}_{action}` (for example `order_created`), the class is `{extension}_{entity}_{action}`. Outbound emission may also fire an internal signal.
+Generated class names come from `EventDefinition::getEventClassname($pluginName, $extension)`: `\{plugin_name}\event\{extension}_{name}`, with no extension prefix for `core`. With `name` written as `{entity}_{action}` (for example `order_created`), the class is `{extension}_{entity}_{action}`. Outbound emission may also fire an internal signal.
 
 ## Inbound: Moodle events into signals (downstream)
 

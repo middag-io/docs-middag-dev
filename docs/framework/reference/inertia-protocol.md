@@ -41,11 +41,11 @@ Everything else is host composition: an adapter registers its own shared props (
 | `InertiaAdapter::redirect($route, $params)` | `303 See Other` | `303` | Another Inertia page after `POST`/`PUT`/`DELETE`; the client re-GETs in place. |
 | `InertiaAdapter::location($route, $params)` | `409` + `X-Inertia-Location` | `302` | A destination outside the SPA; the client does a full browser visit. |
 
-The kernel also upgrades a `302` returned from an unsafe method to `303`, because the stock Inertia client mishandles a `302` there. A plain redirect to a non-Inertia page from an SPA-served route is the anti-pattern `location()` exists for: the client would otherwise ignore it. Both calls need a URL generator, which the adapter sets at boot with `InertiaAdapter::setUrlGenerator()` or `useUrlGenerator()`; without one they throw.
+On an Inertia request, the kernel also upgrades a `301` or `302` returned from a `PUT`, `PATCH` or `DELETE` to `303`, because the stock Inertia client mishandles them there; a redirect after a `POST` keeps its status. A plain redirect to a non-Inertia page from an SPA-served route is the anti-pattern `location()` exists for: the client would otherwise ignore it. Both calls need a URL generator, which the adapter sets at boot with `InertiaAdapter::setUrlGenerator()` or `useUrlGenerator()`; without one they throw.
 
 ## Asset versioning
 
-`InertiaVersionManager::getVersion()` returns a manual version when one was set (`setVersion()`), otherwise the MD5 of the configured bundle file (`setBundlePath()`), otherwise `dev`. When an Inertia `GET` carries an `X-Inertia-Version` that differs from the server's, the response is `409` + `X-Inertia-Location` so the client reloads the new assets.
+`InertiaVersionManager::getVersion()` returns `{contract}.{build}`: the `middag-io/ui` page contract version (`ContractEnvelopeInterface::VERSION`), a dot, then the build part. The build part is a manual version when one was set (`setVersion()`), otherwise the MD5 of the configured bundle file (`setBundlePath()`), otherwise `dev` (for example `2.dev`). When an Inertia `GET` carries an `X-Inertia-Version` that differs from the server's, because either part changed, the response is `409` + `X-Inertia-Location` so the client reloads the whole page.
 
 ## Partial reloads
 
@@ -64,6 +64,6 @@ Beyond the partial reloads and asset versioning above, the framework implements 
 
 ## Protocol-version disambiguation
 
-"Inertia v3" here refers to the Inertia.js **wire protocol** version (lazy/`optional`, deferred/`defer`, `merge`/`deepMerge`, partial reloads, asset versioning) — the transport this reference describes. `middag-io/ui` versions its page contract on a **different axis**: the `version` that every page and fragment carries (see [UI wire contract](./ui/wire-contract#envelopes-and-version)). Its optional capabilities (polling, confirmation dialogs, notifications, column cell variants — see [Page composition contract](./ui/composition-levels-and-capabilities#optional-capabilities-in-the-php-contract)) are data in that contract, layered on top of whatever Inertia protocol version ships underneath. Neither version gates the other.
+"Inertia v3" here refers to the Inertia.js **wire protocol** version (lazy/`optional`, deferred/`defer`, `merge`/`deepMerge`, partial reloads, asset versioning) — the transport this reference describes. `middag-io/ui` versions its page contract on a **different axis**: the `version` that every page and fragment carries (see [UI wire contract](./ui/wire-contract#envelopes-and-version)). Its optional capabilities (polling, confirmation dialogs, notifications, column cell variants — see [Page composition contract](./ui/composition-levels-and-capabilities#optional-capabilities-in-the-php-contract)) are data in that contract, layered on top of whatever Inertia protocol version ships underneath. The `ui` contract version is the first part of the Inertia asset version (see [Asset versioning](#asset-versioning)), so a contract change forces a full reload; the Inertia wire-protocol version is independent of both.
 
 Verified against `middag-php-framework/main@c9daec5` on 2026-11-04.

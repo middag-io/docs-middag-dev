@@ -4,7 +4,7 @@ title: 'Moodle Adapter — Navigation Delegation & Rendering Paths'
 
 # Navigation Delegation & Rendering Paths
 
-Reference for how a consumer plugin's Moodle navigation callbacks delegate to the adapter, how extensions register navigation items, and which rendering technology each navigation surface uses. Verified against `middag-php-moodle` `main@6aae04d` on 2026-11-04.
+Reference for how a consumer plugin's Moodle navigation callbacks delegate to the adapter, how extensions register navigation items, and which rendering technology each navigation surface uses. Verified against `middag-php-moodle` `v2.0.0-rc.23` on 2026-12-15.
 
 ## The callbacks are the consumer's, and stay thin
 
@@ -31,8 +31,8 @@ A product may add further hooks of its own around these callbacks; the MIDDAG pr
 
 | Piece                                                 | Role                                                                                                                                                                                                                                                                         |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Output\NavbarService::render($extra_items, $health_badge, $url_generator)` (`@internal`, called from the consumer's `render_navbar_output` callback) | Returns `''` unless the user has `moodle/site:config` in the system context; merges default items with the caller's extra items (items support `icon`, `separator`, `badge`, `badge_color`); drops invalid items; renders the `{component}/navbar-usernavigation` Mustache template with Bootstrap 5 attributes on Moodle 5.0+ and Bootstrap 4 attributes below |
-| `Http\Inertia\InertiaSharedProps::buildNavigation()`  | Builds the three-level navigation tree for SPA pages from the `NavigationRegistryInterface` service (from `middag-io/ui`) bound in the container, marking the current route as active; returns the registry's [`NavigationTree`](../../ui/wire-contract#navigation-tree) value object (`tree`, `activeKey`, `footer`), which the `navigation` shared prop serializes |
+| `Output\NavbarService::render(string $component, array $items, array $templateContext = [], string $ariaLabel = self::DEFAULT_ARIA_LABEL, string $toggleId = self::DEFAULT_TOGGLE_ID, string $menuId = self::DEFAULT_MENU_ID, string $capability = 'moodle/site:config')` (`@api`, called from the consumer's `render_navbar_output` callback) | Returns `''` unless the user holds `$capability` in the system context, or when no valid item is left; renders only the caller's items, with no defaults of its own (items support `icon`, `separator`, `badge`, `badge_color`); drops invalid items; renders the `{component}/navbar-usernavigation` Mustache template with Bootstrap 5 attributes on Moodle 5.0+ and Bootstrap 4 attributes below |
+| `Http\Inertia\InertiaSharedProps::navigation(Request $request): NavigationTree` | Builds the three-level navigation tree for SPA pages from the `NavigationRegistryInterface` service (from `middag-io/ui`) bound in the container, marking the current route as active; returns the registry's [`NavigationTree`](../../ui/wire-contract#navigation-tree) value object (`tree`, `activeKey`, `footer`), which the `navigation` shared prop serializes |
 
 `NavbarService` uses only wrappers from `Support/`; extensibility through hooks stays with its caller in `lib.php`, which sits outside the adapter.
 

@@ -13,12 +13,12 @@ A form renderer implements a two-method contract. No host-specific type — HTML
 ```php
 interface FormRendererInterface
 {
-    public function target(): RenderTarget;              // enum: which output shape this renderer produces
+    public static function target(): RenderTarget;       // enum: which output shape this renderer produces
     public function render(FormInterface $form): RendererOutput;
 }
 ```
 
-`FormRendererInterface` itself lives in `middag-io/ui`, not in this framework package — the UI package owns the wire contract a renderer emits. `Form/Renderer/InertiaRenderer.php` is the one renderer this repo ships: it targets `RenderTarget::Inertia` and returns an array shape (`{schema, values, errors, meta}`) consumed directly by the Inertia SPA payload.
+`FormRendererInterface` itself lives in `middag-io/ui`, not in this framework package — the UI package owns the wire contract a renderer emits. `Form/Renderer/InertiaRenderer.php` is the one renderer this repo ships: it targets `RenderTarget::Props` (the enum's cases are `Html` and `Props`) and returns a props array (`{schema, values, errors, meta}`), wrapped in a `RendererOutput`, consumed directly by the Inertia SPA payload.
 
 **The renderer never validates.** It only reads the form's already-computed state, including errors — validation happens exclusively in `Form`/`FormRequest`.
 
@@ -34,7 +34,7 @@ Nothing in this framework checks the boundary automatically; each adapter keeps 
 
 ## Field type catalog
 
-`FieldFactory` is the closed, `@api` entry point for every field type — concrete field classes are `@internal`. New field types are added by adding a factory method (plus a backing enum case when needed), never by growing an open set of ad hoc classes.
+`FieldFactory` is the closed, `@api` entry point for every field type — concrete field classes are `@api` too, but are obtained through `FieldFactory`. New field types are added by adding a factory method (plus a backing enum case when needed), never by growing an open set of ad hoc classes.
 
 | `FieldFactory` method | Backing class | Variant enum (`Middag\Ui\Shared\Enum\FieldType`) |
 |---|---|---|
@@ -74,7 +74,7 @@ There is no separate `static` factory method: static, non-input content uses `he
 - Field names must be snake_case-equivalent; validated at construction.
 - Reserved names — `id`, `submit`, `cancel`, `save`, `_token` — throw `InvalidArgumentException` at construction.
 - There is no `->optional()` — a field is optional by default; `->required()` opts it out of that default.
-- `checkbox()` returns `0|1`; `toggle()` (switch) fields return `bool`.
+- `checkbox()` and `toggle()` (switch) fields normalize to `bool`; an absent one is `false`.
 
 ## Condition operators
 

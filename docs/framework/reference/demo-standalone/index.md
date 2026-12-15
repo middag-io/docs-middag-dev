@@ -19,23 +19,23 @@ Its place in the architecture is in [OSS and internal libraries](../../explanati
 
 ## What it shows
 
-- **Kernel and DI:** the `ContainerFactory` composition root, `ServiceProvider` suffix discovery, the module lifecycle and the hook facade.
+- **Kernel and DI:** the boot through `StandaloneApp::create()` ([Standalone Runtime](../standalone-runtime)), `ServiceDiscovery` over `domain/`, the module lifecycle and the hook facade.
 - **Command bus:** sync handlers, async commands routed to a transport and drained by a console worker, and declarative scheduling ([Dispatch, Handlers & Scheduling](../command-bus)).
 - **HTTP and Inertia:** the PSR-15 kernel, controllers, session auth with the `#[Auth]` gate, the middleware pipeline, CSRF, flash and Inertia responses ([Inertia Protocol](../inertia-protocol)).
-- **Request validation, two ways.** The same create path is shown with a declarative `rules()`-array `AbstractFormRequest` (`POST /api/tickets`) and with a typed DTO marked `#[ValidatedDto]` (`POST /api/tickets/dto`): the two equivalent validation styles of [Form Lifecycle & Validation](../form-lifecycle-and-validation), side by side.
+- **Request validation, two ways.** The same create path is shown with a declarative `rules()`-array `AbstractFormRequest` (`POST /api/tickets`) and with a typed DTO bound by Symfony's `#[MapRequestPayload]` (`POST /api/tickets/dto`): the two equivalent validation styles of [Form Lifecycle & Validation](../form-lifecycle-and-validation), side by side.
 - **Two persistence paradigms, one engine.** Active Record and Data Mapper over the same SQLite connection; the `/parity` page runs them side by side ([Active Record (Eloquent Compatibility)](../active-record-eloquent-compatibility)).
 - **Forms, schema and logging:** a multi-step form wizard, descriptor-driven schema with forward-only migrations, and Monolog-backed logging.
 - **ui contracts:** the full page contract and a partial fragment as JSON, the payload a React client consumes, both on envelope version `'2'` ([UI Wire Contract](../ui/wire-contract)).
-- **Shared props:** every Inertia response carries the `ui` shared props as typed value objects ([Shared props](../ui/wire-contract#shared-props)): `auth` is a `SharedAuth` (dropped for a guest), `navigation` is the `NavigationTree` that the demo's own `NavigationRegistryInterface` implementation builds (empty for a guest), `theme` is a `SharedTheme`, and `locale` is a string. The framework's `ShareFlashMiddleware` shares `flash` and `errors`, and its `VerifyCsrfMiddleware` shares `csrf_token`.
+- **Shared props:** every Inertia response carries the `ui` shared props as typed value objects ([Shared props](../ui/wire-contract#shared-props)): `auth` is a `SharedAuth` (dropped for a guest), `navigation` is the `NavigationTree` that the demo's own `NavigationRegistryInterface` implementation builds (empty for a guest), `theme` is a `SharedTheme`, and `locale` is a string. The framework's `FlashShareListener` shares `flash` and `errors`, and its `CsrfTokenShareListener` shares `csrfToken`.
 - **ui builders in a real page:** the agents index is built with `CrudBuilder` (variant columns, row link, a metrics region, a panel row action, server search, sort and paging), and an agent is edited in the editable side panel. The ticket form is laid out in sections and groups, one section per wizard step.
 - **Capabilities and uploads:** two seeded logins, a supervisor holding `helpdesk:supervise` and a plain agent without it, prove the allowed and the denied paths. Ticket attachments make the `uploadToken` round trip and download as an attachment.
 
 The demo ships a React bundle built from `ui/`:
 
-- **What builds it:** Vite with `@vitejs/plugin-react`. `npm ci && npm run build:host` (`vite.config.custom.ts`) writes the app entry (`app.js`, `style.css` and hashed chunks) to `public/build`.
-- **What it uses:** React 19, the Inertia React client and the OSS renderer `@middag-io/react` (`^0.48.0`, installed from the public npm registry with no token); `ui/src/app/register.ts` registers its shells, layouts and blocks plus the demo's own extensions.
-- **From source:** `composer serve` runs the PHP built-in server on `public/`, so it serves `/build/app.js` and `/build/style.css` once the bundle is built.
-- **The Docker image** builds the bundle in a Node stage and copies it into `public/build`, so a bare `docker run` serves the complete, styled application.
+- **What builds it:** Vite with `@vitejs/plugin-react`. `npm ci && npm run build:host` (`vite.config.custom.ts`) writes the app entry (`app.js`, `style.css` and hashed chunks) to `shells/standalone/public/build`.
+- **What it uses:** React 19, the Inertia React client and the OSS renderer `@middag-io/react` (`^0.59.0`, installed from the public npm registry with no token); `ui/src/app/register.ts` registers its shells, layouts and blocks plus the demo's own extensions.
+- **From source:** `composer serve` runs the PHP built-in server on `shells/standalone/public/`, so it serves `/build/app.js` and `/build/style.css` once the bundle is built.
+- **The Docker image** builds the bundle in a Node stage and copies it into `shells/standalone/public/build`, so a bare `docker run` serves the complete, styled application.
 
 ## Requirements
 
@@ -43,8 +43,8 @@ The demo ships a React bundle built from `ui/`:
 | ------------------- | ----------------------------------------------------------------------------------------------------------- |
 | PHP                 | `^8.3`: 8.3, 8.4, 8.5 and 8.6, with the `pdo` and `pdo_sqlite` extensions                                       |
 | Symfony             | `^7.4 \|\| ^8.1` for every Symfony component it requires; the `composer.lock` its Docker image ships resolves Symfony 7.4 |
-| Sibling libraries   | `middag-io/framework` `^1.24` and `middag-io/ui` `^1.14` (`composer.json`)                             |
-| Renderer            | `@middag-io/react` `^0.48.0` (`ui/package.json`), from the public npm registry                              |
+| Sibling libraries   | `middag-io/framework` `^2.0.0-rc.23` and `middag-io/ui` `^2.0.0-rc.9` (`composer.json`)                             |
+| Renderer            | `@middag-io/react` `^0.59.0` (`ui/package.json`), from the public npm registry                              |
 | Host                | none: no Moodle and no WordPress; the host ranges of the adapters do not apply                                                                                                        |
 | Database            | SQLite, in a file or in memory                                                                              |
 
@@ -65,11 +65,11 @@ composer serve              # http://localhost:8080
 composer test               # PHPUnit against the real stack, in-memory SQLite
 ```
 
-From the published image: each release from `2.0.0` publishes `middagtec/middag-demo-standalone` on Docker Hub for `linux/amd64` and `linux/arm64`, tagged with the release version and `latest`. The image runs PHP 8.4. Each container either serves the application or runs the worker. The `serve` container creates and seeds a SQLite file under `/app/var` on first boot; the `worker` container waits for that file and never creates it, so run both with the same `/app/var` volume.
+From the published image: each release from `2.0.0` publishes `middagtec/middag-demo-standalone` on Docker Hub for `linux/amd64` and `linux/arm64`, tagged with the release version and `latest`. The image runs PHP 8.4. Each container either serves the application or runs the worker. The `serve` container creates and seeds a SQLite file under `/app/shells/standalone/var` on first boot; the `worker` container waits for that file and never creates it, so run both with the same `/app/shells/standalone/var` volume.
 
 ```bash
-docker run --rm -p 8080:8080 -v "$PWD/var:/app/var" middagtec/middag-demo-standalone:latest          # serve
-docker run --rm -v "$PWD/var:/app/var" middagtec/middag-demo-standalone:latest worker                 # worker
+docker run --rm -p 8080:8080 -v "$PWD/var:/app/shells/standalone/var" middagtec/middag-demo-standalone:latest          # serve
+docker run --rm -v "$PWD/var:/app/shells/standalone/var" middagtec/middag-demo-standalone:latest worker                 # worker
 ```
 
 The repository [README](https://github.com/middag-io/middag-php-demo-standalone/blob/main/README.md) lists the full route map, the console commands and the seeded login. [`DOCKER.md`](https://github.com/middag-io/middag-php-demo-standalone/blob/main/DOCKER.md) builds the image locally and runs it with Docker Compose.

@@ -4,7 +4,7 @@ title: 'Moodle Adapter — Static Generation: Definitions, Naming & Exclusions'
 
 # Static Generation: Definitions, Naming & Exclusions
 
-Reference for how the static files a Moodle plugin needs (`db/access.php`, `db/caches.php`, `db/services.php`, `db/messages.php`, `db/hooks.php`, `db/events.php` and the generated event classes, `db/tasks.php`) are produced from typed definitions. Verified against `middag-php-moodle` `v2.0.0-rc.15`. The adapter ships the typed definitions and no generator.
+Reference for how the static files a Moodle plugin needs (`db/access.php`, `db/caches.php`, `db/services.php`, `db/messages.php`, `db/hooks.php`, `db/events.php` and the generated event classes, `db/tasks.php`) are produced from typed definitions. Verified against `middag-php-moodle` `v2.0.0-rc.23` on 2026-12-15. The adapter ships the typed definitions and no generator.
 
 ## Who does what
 
@@ -18,30 +18,30 @@ Every definition implements `Definition\Contract\DefinitionInterface`:
 
 | Method                                   | Purpose                                                                       |
 | ---------------------------------------- | ----------------------------------------------------------------------------- |
-| `toMoodleArray(string $plugin_name)`     | The entry exactly as Moodle expects it in the generated file                  |
-| `isCompatible(string $moodle_version)`   | Applies the definition's `min_moodle` / `max_moodle` range                    |
+| `toMoodleArray(string $pluginName)`      | The entry exactly as Moodle expects it in the generated file                  |
+| `isCompatible(string $moodleVersion)`    | Applies the definition's `minMoodle` / `maxMoodle` range                      |
 | `getName()`                              | The key the entry is written under                                            |
 
 ## Definition classes
 
 | Definition             | Target                                         | Declared by the extension through | Main fields                                                                                                                   |
 | ---------------------- | ---------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `CacheDefinition`      | `db/caches.php`                                | `getCacheDefinitions()`           | `name`, `mode` (`CacheMode`, default application), `simple_keys`, `simple_data`                                               |
-| `CapabilityDefinition` | `db/access.php`                                | `getCapabilities()`               | `name`, `archetypes`, `type` (`CapabilityType`), `context` (`ContextLevel`), `risk` (`CapabilityRisk`), `clone_from`          |
+| `CacheDefinition`      | `db/caches.php`                                | `getCacheDefinitions()`           | `name`, `mode` (`CacheMode`, default application), `simpleKeys`, `simpleData`                                                 |
+| `CapabilityDefinition` | `db/access.php`                                | `getCapabilities()`               | `name`, `archetypes`, `type` (`CapabilityType`), `context` (`ContextLevel`), `risk` (`CapabilityRisk`), `cloneFrom`           |
 | `ServiceDefinition`    | `db/services.php` (`$functions`)               | `getServiceDefinitions()`         | `name`, `classname`, `type` (`read`/`write`), `method`, `description`, `ajax`, `services`, `capabilities`                       |
-| `WebServiceDefinition` | `db/services.php` (`$services`)                | `getWebServiceDefinitions()`      | `name`, `shortname`, `functions`, `enabled`, `restricted_users`                                                               |
+| `WebServiceDefinition` | `db/services.php` (`$services`)                | `getWebServiceDefinitions()`      | `name`, `shortname`, `functions`, `enabled`, `restrictedUsers`                                                                |
 | `MessageDefinition`    | `db/messages.php`                              | `getMessageDefinitions()`         | `name`, `popup`, `email` (`MessagePermission`)                                                                                 |
-| `HookDefinition`       | `db/hooks.php`                                 | `getHookDefinitions()`            | `hook_class`, `callback`, `priority`; `min_moodle` defaults to `'4.3'`                                                        |
+| `HookDefinition`       | `db/hooks.php`                                 | `getHookDefinitions()`            | `hookClass`, `callback`, `priority`; `minMoodle` defaults to `'4.3'`                                                          |
 | `EventDefinition`      | `db/events.php` and `classes/event/*`          | `getEventDefinitions()`           | `name`, `crud`, `edulevel` (`EventEdulevel`), `objecttable`, `description`                                                    |
-| `FileAreaDefinition`   | Not generated; read at request time            | `getFileAreaDefinitions()`        | `name`, `context_level`, `handler`, `supports_preview`, `description`; see [File Areas](./file-areas-pluginfile-routing)       |
+| `FileAreaDefinition`   | Not generated; read at request time            | `getFileAreaDefinitions()`        | `name`, `contextLevel`, `handler`, `supportsPreview`, `description`; see [File Areas](./file-areas-pluginfile-routing)       |
 | `CheckDefinition`      | Not generated; collected at runtime for `lib.php` callbacks | (consumer-defined)      | `name`, `classname`, `type` (`CheckType`)                                                                                     |
 | `LangDefinition`       | A managed block inside `lang/<locale>/<plugin>.php` | Passed explicitly by the consumer's tooling (catalogs, not extensions) | `key`, `strings` (locale ⇒ string, `en` required)                                       |
 
-Every definition also carries `min_moodle` / `max_moodle`.
+Every definition also carries `minMoodle` / `maxMoodle`.
 
 ### Tasks
 
-A recurring command is declared with the framework's `#[RecurringCommand]` on the command. The plugin writes `db/tasks.php` by hand: it calls `Bus\ScheduledTaskProjection::row()` once per `Bus\AbstractRecurringCommandTask` subclass and boots nothing. Moodle's cron has five clock fields, one time zone and one schedule per task class, so `every:`, `timezone`, `jitter`, `transports`, a seconds field and macros such as `@daily` are refused when the container compiles and when the row is built.
+A recurring command is declared with the framework's `#[RecurringCommand]` on the command. The plugin writes `db/tasks.php` by hand: it calls `Bus\ScheduledTaskProjection::row()` once per `Bus\AbstractRecurringCommandTask` subclass and boots nothing. Moodle's cron has five clock fields, one time zone and one schedule per task class, so an `every:` interval is converted to cron fields only when the clock can express it exactly (a number of minutes that divides an hour, a number of hours that divides a day, one day or one week) and refused otherwise; `timezone`, `jitter`, `transports`, start and end dates, a seconds field and macros such as `@daily` are refused. Both checks run when the container compiles and when the row is built.
 
 ## Naming
 

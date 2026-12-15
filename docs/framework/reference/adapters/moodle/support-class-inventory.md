@@ -4,20 +4,20 @@ title: 'Moodle Adapter — Support Layer & Anti-Patterns'
 
 # Support Layer & Anti-Patterns
 
-Reference for the `*Support` layer in `middag-io/moodle`: the stateless wrappers that sit between the boundary and Moodle's procedural APIs, one class per Moodle subsystem. Verified against `middag-php-moodle` `main@6aae04d` on 2026-11-04.
+Reference for the `*Support` layer in `middag-io/moodle`: the stateless wrappers that sit between the boundary and Moodle's procedural APIs, one class per Moodle subsystem. Verified against `middag-php-moodle` `v2.0.0-rc.23` on 2026-12-15.
 
 ## What a `*Support` class is
 
 | Property            | Rule                                                                                                                                                                                                                                         |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Scope               | One class per Moodle subsystem (`DbSupport`, `CacheSupport`, `ContextSupport`, …), in `src/Support/`, suffixed `*Support`                                                                                                                     |
-| State               | None; static methods. Exceptions in the code today: `EventSupport`, `PluginSupport` and `TaskSupport` expose instance methods; `DiBridgeSupport` keeps a static export registry filled by the consumer                                        |
+| State               | None; static methods. Exceptions in the code today: `EventSupport`, `PluginSupport` and `TaskSupport` expose instance methods; `DiBridgeSupport` keeps a static export registry filled by the consumer; `VersionSupport` keeps static caches of the host version                                       |
 | Logic               | No business logic; interface translation only, never a behavior decision                                                                                                                                                                     |
 | Return types        | Typed: Moodle's `false` / `stdClass` results become `?Type`, host entities or DTOs from `Domain/`                                                                                                                                              |
 | Return semantics    | A lookup where "not found" is a legitimate flow returns `?Type`; an operation where absence means an invalid state may expose a throwing variant, or both                                                                                     |
-| Dependencies        | `Shared/`, `Exception/`, `Runtime\MoodleHostContext`, host entities, DTOs and enums from `Domain/` (as return types), `Settings\SettingsNamingPolicy`, and framework `Shared` utilities. Never `Domain/*` services or `Http/`. The one documented exception is `RouterBridgeSupport`, which reaches `Runtime\Kernel` to dispatch proxied requests |
+| Dependencies        | `Shared/`, `Exception/`, `Runtime\MoodleHostContext`, host entities, DTOs and enums from `Domain/` (as return types), `Settings\SettingsNamingPolicy`, `Security\ValueObject\Sesskey`, framework `Exception\ErrorCode` and framework `Shared` utilities. Never `Domain/*` services or `Http/`. The one documented exception is `RouterBridgeSupport`, which reaches `Runtime\Kernel` and `Http\RequestOrigin` to dispatch proxied requests |
 | Admission threshold | A new wrapper needs 2 or more real call sites consuming the same subsystem. A single-call convenience method is accepted for testability when no type transformation is involved                                                             |
-| Layering            | Low level of the boundary. When a subsystem needs an OO contract for DI, a dedicated adapter delegates to the matching `*Support` (for example `Security\MoodleCapabilityChecker` over `CapabilitySupport`, `Http\Security\MoodleAuthenticator` over `AuthSupport`)                                                |
+| Layering            | Low level of the boundary. When a subsystem needs an OO contract for DI, a dedicated adapter delegates to the matching `*Support` (for example `Security\MoodleCapabilityChecker` over `CapabilitySupport`)                                                |
 
 ## Current inventory
 
@@ -36,7 +36,7 @@ Reference for the `*Support` layer in `middag-io/moodle`: the stateless wrappers
 
 Also in `src/Support/`:
 
-- `Moodle`: a static aggregator. Each method (`Moodle::db()`, `Moodle::user()`, `Moodle::config()`, …) returns a fresh instance of the matching wrapper. It covers every wrapper except `CronSupport`.
+- `Moodle`: a static aggregator. Each method (`Moodle::db()`, `Moodle::user()`, `Moodle::config()`, …) returns a fresh instance of the matching wrapper. It covers every wrapper except `CronSupport` and `DiBridgeSupport`.
 - `CrudConventionResolver` (an `@internal` helper).
 
 The cache port is not a wrapper: `Cache\MoodleMucAdapter` is a Symfony cache adapter over a MUC area the plugin declares; wrap it in Symfony's `Psr16Cache` for a PSR-16 view.
@@ -69,7 +69,7 @@ Consequence: importing `Middag\Moodle\Support\*` directly is not an anti-pattern
 
 ## Enforcement state
 
-None of the wrapper rules (one class per subsystem, statelessness, typed returns, the admission threshold, the dependency restriction, the DI-preferential rule) has a coded static-analysis check yet; they are reviewed at PR time.
+Statelessness is coded: `tests/Architecture/SupportHoldsNoStateTest.php` fails on any static property, mutable instance property or `static` variable in `src/Support/` that is not on its closed list. The other wrapper rules (one class per subsystem, typed returns, the admission threshold, the dependency restriction, the DI-preferential rule) have no coded check yet; they are reviewed at PR time.
 
 ---
 

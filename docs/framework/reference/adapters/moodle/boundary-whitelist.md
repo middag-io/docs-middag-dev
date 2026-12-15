@@ -4,7 +4,7 @@ title: 'Moodle Adapter — Boundary & Whitelist'
 
 # Boundary & Whitelist
 
-Reference for the Moodle boundary of `middag-io/moodle` ([middag-php-moodle](https://github.com/middag-io/middag-php-moodle)): which code may call native Moodle APIs, what each wrapper is allowed to call, the files a consumer plugin must keep thin, and the current state of the enforcement tooling. Verified against `middag-php-moodle` `main@6aae04d` on 2026-11-04.
+Reference for the Moodle boundary of `middag-io/moodle` ([middag-php-moodle](https://github.com/middag-io/middag-php-moodle)): which code may call native Moodle APIs, what each wrapper is allowed to call, the files a consumer plugin must keep thin, and the current state of the enforcement tooling. Verified against `middag-php-moodle` `v2.0.0-rc.23` on 2026-12-15.
 
 ## The rule
 
@@ -64,14 +64,14 @@ Moodle requires some APIs of every plugin that stores data or serves pages. The 
 
 | Plugin API                     | Adapter piece                                                                                                                       | What the consumer provides                                                                                                                       |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Privacy (GDPR)                 | `Privacy\PrivacyProvider` implements Moodle's privacy `provider` and `plugin\provider`; it never runs SQL itself                      | A `Privacy\Contract\PrivacyRepositoryInterface` binding for its own tables, table metadata through `PrivacyProvider::registerDataTable()`, and optional extension providers |
+| Privacy (GDPR)                 | `Privacy\PrivacyProvider`, a `final` static delegate that implements no interface; the plugin's own `classes/privacy/provider.php` implements Moodle's privacy interfaces and calls it; it never runs SQL itself | A `Privacy\Contract\PrivacyRepositoryInterface` binding for its own tables, table metadata as the `$tables` array passed to `PrivacyProvider::metadata(collection $collection, array $tables)`, and optional extension providers |
 | Privacy for third-party storage | `Privacy\Contract\PrivacyProviderInterface` (`@api`)                                                                                | Services tagged `PrivacyProvider::PROVIDER_TAG` (`privacy.provider`) in the product container; `PrivacyProvider` calls each after the product's `PrivacyRepositoryInterface`, in the container's tag order; a throwable is logged without personal data and rethrown      |
 | Backup and restore             | `Domain\Backup\Contract\BackupStepsProviderInterface` (`@internal`): `getBackupSteps()`, `getRestoreSteps()`                         | One implementation per integration with its own storage; integrations that only use the central persistence need none. The adapter does not discover implementations nor add their steps to a backup: the host plugin that owns the backup wiring does. The import repository that rehydrates restored rows is downstream (see [Import Repository](./import-repository-contract)) |
 | Pluginfile                     | `Definition\FileAreaDefinition`, `Domain\File\Contract\FileAreaHandlerInterface`                                                    | The `pluginfile` callback and the registry; see [File Areas](./file-areas-pluginfile-routing)                                                     |
 | Navigation                     | `Output\NavbarService`, `Http\Inertia\InertiaSharedProps`                                                                           | The `lib.php` navigation callbacks; see [Navigation](./navigation-integration-detail)                                                            |
 | Host page for the SPA          | `Http\Inertia\MoodleInertiaBootstrap`, `Support\ThemeSupport`                                                                        | The compiled frontend bundle; see [Frontend Build & Theme Bridge](./frontend-build-detail)                                                       |
 
-`PrivacyProvider` logs a throwable from the repository or a tagged provider without personal data and rethrows it, so Moodle reports the component as failed and an admin can repeat the request. Its operations (contexts for a user, export, delete for all users in a context, delete for a user) are covered by `tests/Privacy/PrivacyProviderCoverageTest.php`, including tagged-provider discovery.
+`PrivacyProvider` logs a throwable from the repository or a tagged provider without personal data and rethrows it, so Moodle reports the component as failed and an admin can repeat the request. Its operations (contexts for a user, export, delete for all users in a context, delete for a user) are covered by the `tests/Privacy/PrivacyProvider*Test.php` suite, including tagged-provider discovery (`PrivacyProviderTaggedIteratorTest`).
 
 ## Static entry points
 

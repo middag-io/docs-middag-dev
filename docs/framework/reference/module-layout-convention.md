@@ -36,7 +36,7 @@ The rule that decides whether something gets a subfolder is **boundary-based**, 
 ## Rules to apply when adding a new file
 
 1. **Create the seam from the first file — never "promote later."** PSR-4 ties namespace to path; moving `Foo.php` → `Renderer/Foo.php` after the fact ripples the namespace change across every repo that imports it.
-2. **TIER-TYPE is absolute for the whole ecosystem.** Every interface, in every lib, lives in `<Concern>/Contract/` — no exceptions (for example `Page/Contract/PageInterface.php`, `Bus/Contract/MessageBusInterface.php`). No interface lives at the concern root, and the `*Interface` suffix is mandatory.
+2. **TIER-TYPE applies to the whole ecosystem.** A new interface, in every lib, lives in `<Concern>/Contract/` (for example `Page/Contract/PageInterface.php`, `Bus/Contract/CommandInterface.php`). No new interface lives at the concern root, and the `*Interface` suffix is mandatory. A few existing framework interfaces predate the rule and live outside `Contract/` (for example `Http/Inertia/SharedPropsProviderInterface` and `Persistence/Scope/Scope`).
 3. **Each concern owns its own `Contract/`.** There is no global, cross-concern `Contract/` directory anywhere in the ecosystem.
 
 ## Quick lookup
