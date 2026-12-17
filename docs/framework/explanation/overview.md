@@ -109,6 +109,15 @@ The records live in the repository, in [`docs/decisions`](https://github.com/mid
 | [FW-015](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-015-hosts-are-adapters-of-framework-ports.md)   | Hosts are adapters of framework ports                                    |
 | [FW-016](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-016-statics-as-a-bounded-exception.md)         | Static state as a bounded exception                                      |
 | [FW-017](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-017-database-abstraction.md)                    | Database abstraction                                                     |
+| [FW-018](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-018-capability-requirement-declaration-scope.md) | Capability requirement declaration scope |
+| [FW-019](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-019-argument-resolution-and-input.md) | Argument resolution and request input on the Symfony ArgumentResolver |
+| [FW-020](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-020-access-and-security-invariant.md) | Access and security invariant |
+| [FW-021](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-021-session-flash-and-csrf.md) | Session, flash and CSRF on Symfony HttpFoundation and security-csrf |
+| [FW-022](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-022-container-discovery-and-facades.md) | Container, service discovery and facades on Symfony DependencyInjection |
+| [FW-023](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-023-infrastructure-services-on-symfony-contracts.md) | Infrastructure services over Symfony contracts: hasher, mail, HTTP client, cache, translation, HMAC |
+| [FW-024](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-024-ports-stability-and-conformance-kit.md) | Ports, stability levels and the conformance kit |
+| [FW-025](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-025-standalone-default-composition.md) | Standalone default composition: one final class, closed options, fixed listener order |
+| [FW-026](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-026-entry-rule-until-2-0-0.md) | The entry rule of 2.0.0: what may still enter before the cut |
 
 ## Help
 
