@@ -6,6 +6,20 @@ title: 'Works like Symfony'
 
 Where each library follows Symfony conventions, so a Symfony developer can predict its behavior. Each library fills only its own section. Related: [Documentation minimum](./documentation-minimum), [PHP Libraries](../).
 
+## The rule
+
+1. **A Symfony name means Symfony behaviour.** A Symfony attribute, interface, service id or event that a library accepts behaves as it does in Symfony, call by call. Where a library cannot or will not do so, the difference is in its section below. **A difference that is not written down is a bug** — report it on the library's repository.
+2. **A difference exists only for a reason that is written down.** Every exception below names what it buys: a host that is not a Symfony application, a failure that would otherwise be silent, or a security default.
+3. **This page is the map; each library's own page is the detail.** The normative text is the `API-STABILITY.md` of each repository.
+
+| Library | Its own page |
+| ------- | ------------ |
+| `middag-io/framework` | [Works like Symfony](https://github.com/middag-io/middag-php-framework/blob/main/docs/works-like-symfony.md) |
+| `middag-io/demo-standalone` | [Works like Symfony](https://github.com/middag-io/middag-php-demo-standalone/blob/main/docs/works-like-symfony.md) — every Symfony API the demo uses, with the file that uses it |
+| `middag-io/moodle` | [API-STABILITY, Works like Symfony](https://github.com/middag-io/middag-php-moodle/blob/main/API-STABILITY.md#works-like-symfony) |
+| `middag-io/wordpress` | [API-STABILITY](https://github.com/middag-io/middag-php-wordpress/blob/main/API-STABILITY.md) |
+| `middag-io/ui` | [Relation to Symfony](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#relation-to-symfony) |
+
 ## ui
 
 `middag-io/ui` uses no Symfony component: its only runtime requirement is PHP, and a test fails on any other `require` entry and on a Symfony class named in `src/`. Where a shape follows a Symfony one, the library copies the shape, not the code: `FlashMessages` takes the array a session flash bag returns. The normative text is [Relation to Symfony](https://github.com/middag-io/middag-php-ui/blob/main/API-STABILITY.md#relation-to-symfony).
@@ -38,6 +52,8 @@ Every type carries `@api` or `@internal`; an untagged type is outside the promis
 | Session, flash, CSRF | The Symfony `Session` and `FlashBag`, and the `symfony/security-csrf` token manager. [FW-021](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-021-session-flash-and-csrf.md) |
 | Validation, errors | The Symfony Validator and serializer; the error envelope follows Symfony's problem body. [FW-010](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-010-typed-exception-hierarchy.md), [FW-019](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-019-argument-resolution-and-input.md) |
 | Infrastructure | Password hasher, mailer, HTTP client, cache and translation contracts. [FW-023](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-023-infrastructure-services-on-symfony-contracts.md) |
+| Validation constraints | `Assert\*` are Symfony constraints, validated by the Symfony Validator, including in forms. [FW-003](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-003-schema-first-forms-form-request-escalation.md) |
+| Password hashing | `symfony/password-hasher`, with `NativePasswordHasher` as the default. [FW-023](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-023-infrastructure-services-on-symfony-contracts.md) |
 
 **Deliberate exceptions**
 
@@ -56,6 +72,9 @@ Every type carries `@api` or `@internal`; an untagged type is outside the promis
 | HMAC | `HmacSignatureVerifier` is an own primitive over a string; `symfony/webhook` is not used. | [FW-023](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-023-infrastructure-services-on-symfony-contracts.md) |
 | Access and CSRF in the gate | One listener decides login, capability and CSRF before route middleware and argument resolution, and CSRF applies to every route of a composition that has a session. | [FW-020](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-020-access-and-security-invariant.md), [FW-021](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-021-session-flash-and-csrf.md) |
 | Errors | `HttpKernel` is built with `handleAllThrowables: true`, so a `\Error` reaches the renderer and the log. | [FW-001](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-001-psr15-http-kernel-boundary.md) |
+| Forms | The form engine is not Symfony Form: fields are declared as data and rendered by `middag-io/ui`. There is no `FormType`, no `FormBuilderInterface`, no form theme and no `handleRequest()`. | [FW-003](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-003-schema-first-forms-form-request-escalation.md) |
+| Extra fields | An undeclared field in the post is dropped in silence; Symfony Form with `allow_extra_fields: false` raises `ExtraFieldsException`, and there is no option here that turns it into an error. | [FW-003](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-003-schema-first-forms-form-request-escalation.md) |
+| Password length | A password over the hasher's 4096-byte limit is a 422 on the field, counted in bytes, instead of the exception Symfony's hasher throws. | [FW-023](https://github.com/middag-io/middag-php-framework/blob/main/docs/decisions/FW-023-infrastructure-services-on-symfony-contracts.md) |
 
 ## Moodle adapter
 
