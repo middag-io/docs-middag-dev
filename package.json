@@ -21,11 +21,14 @@
     "@middag-io/docs-proxy-client": "^0.6.0"
   },
   "devDependencies": {
-    "@middag-io/nimbus-preset": "^1.5.0",
+    "@middag-io/nimbus-preset": "^1.10.0",
     "prettier": "^3.8.3",
     "yaml": "^2.9.1"
   },
   "overrides": {
-    "css-what": "8.1.0"
+    "css-what": "8.1.0",
+    "satori": {
+      "fflate": "^0.7.5"
+    }
   }
 }
