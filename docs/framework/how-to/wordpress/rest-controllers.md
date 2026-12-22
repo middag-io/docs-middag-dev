@@ -69,7 +69,7 @@ final class NoteController extends AbstractWpRestController implements RestContr
 
 - A `RestRoute` takes a WordPress route pattern, one HTTP method and the name of the action. A capture `(?P<id>...)` reaches the action as the named argument `$id`, a string.
 - An action returns an array, a `JsonSerializable` or a Symfony `Response`. An array becomes a JSON response.
-- An action reads input from its arguments: route captures, `Symfony\Component\HttpFoundation\Request $request` for the query (`$request->query`) and headers, and `#[MapRequestPayload]` for the body ([step 3](#_3-take-typed-input)). It never calls `WP_REST_Request::get_param()`.
+- An action reads input from its arguments: route captures, `Symfony\Component\HttpFoundation\Request $request` for the query (`$request->query`) and headers, and `#[MapRequestPayload]` for the body ([step 3](#3-take-typed-input)). It never calls `WP_REST_Request::get_param()`.
 
 Discovery makes the controller a service, and a `RestControllerInterface` is tagged as a REST controller automatically.
 

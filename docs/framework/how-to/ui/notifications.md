@@ -36,7 +36,7 @@ public function store(InvoiceRequest $request): RedirectResponse
 - The only levels are `success`, `error`, `info` and `warning`. Another key, a value that is not a string and a blank string are dropped.
 - `FlashProvider` shows one toast per message, with the toast style of its level, on each visit that brings a new `flash`. A `flash` identical to the previous visit's shows no toast.
 
-A failed validation adds its own `error` flash message, the message of the `MiddagValidationException` ([Validate a form and show its errors](/framework/how-to/ui/form-validation#_3-validate-on-the-server)).
+A failed validation adds its own `error` flash message, the message of the `MiddagValidationException` ([Validate a form and show its errors](/framework/how-to/ui/form-validation#3-validate-on-the-server)).
 
 ## 2. Notify with the page
 

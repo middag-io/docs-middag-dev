@@ -46,7 +46,7 @@ A queue needs a place for the messages that fail for good. Add the table to `db/
 </TABLE>
 ```
 
-On a site that already has the plugin, create it in `db/upgrade.php` too, with `$dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_acmenotes_failed')` ([Store data in your plugin's tables](/framework/how-to/moodle/persistence#_2-change-it-in-db-upgrade-php)). The rows keep the user the message was sent for, so declare the table in the [privacy provider](/framework/how-to/moodle/privacy).
+On a site that already has the plugin, create it in `db/upgrade.php` too, with `$dbman->install_one_table_from_xmldb_file(__DIR__ . '/install.xml', 'local_acmenotes_failed')` ([Store data in your plugin's tables](/framework/how-to/moodle/persistence#2-change-it-in-dbupgradephp)). The rows keep the user the message was sent for, so declare the table in the [privacy provider](/framework/how-to/moodle/privacy).
 
 ## 2. Write the queue task
 
