@@ -92,7 +92,7 @@ final class NoteActions
 
 Name the same class and method in every callback that hands out the same data, so they share one declaration.
 
-You register nothing by hand. Discovery makes every class under your module directories a service, except the ones `exclude` leaves out. Once per boot, after the modules ran `register()` and `boot()`, the kernel calls `register()` on every discovered class that implements `HookRegisterInterface` and that no module lists in its `HOOKS` constant; then it adds the library's own hooks and runs `wire()`. `body_class` returns no domain data, so it needs no gate; `openCount` returns the plugin's data, so it asks `WpCallbackGate` first ([step 5](#_5-gate-a-callback-that-returns-domain-data)).
+You register nothing by hand. Discovery makes every class under your module directories a service, except the ones `exclude` leaves out. Once per boot, after the modules ran `register()` and `boot()`, the kernel calls `register()` on every discovered class that implements `HookRegisterInterface` and that no module lists in its `HOOKS` constant; then it adds the library's own hooks and runs `wire()`. `body_class` returns no domain data, so it needs no gate; `openCount` returns the plugin's data, so it asks `WpCallbackGate` first ([step 5](#5-gate-a-callback-that-returns-domain-data)).
 
 - The boot runs on `plugins_loaded`, so a hook class can add callbacks to `init`, `admin_init`, `the_content` and every later action. A callback on `plugins_loaded` itself or on an earlier action is too late; add it in the main plugin file.
 - `$hooks` is the plugin's framework hook manager (`HookManager`), the string-hook registry behind its hook facade. It adds nothing to WordPress: add WordPress hooks with `add_action()` and `add_filter()`.

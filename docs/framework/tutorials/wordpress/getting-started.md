@@ -391,7 +391,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://example.test/wp-json/acme-hello
 
 The body is WordPress's REST error with the code `unauthorized`.
 
-A logged-in user without `acme_hello_read` gets `403 forbidden`. An administrator who calls `/me` from the browser gets `{"id": 1, "login": "admin"}`; a browser write would also need the REST nonce ([Call a route from the browser](../../how-to/wordpress/rest-controllers#_5-call-a-route-from-the-browser)).
+A logged-in user without `acme_hello_read` gets `403 forbidden`. An administrator who calls `/me` from the browser gets `{"id": 1, "login": "admin"}`; a browser write would also need the REST nonce ([Call a route from the browser](../../how-to/wordpress/rest-controllers#5-call-a-route-from-the-browser)).
 
 ## What can go wrong
 

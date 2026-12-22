@@ -9,7 +9,7 @@ title: 'wordpress adapter — Repositories'
 **Prerequisites:**
 
 - A plugin built on the adapter ([Getting started](../../tutorials/wordpress/getting-started)).
-- A registered post type. This guide uses `acme_note`, registered as shown in [Definitions and settings](./settings#_1-register-post-types-taxonomies-and-shortcodes).
+- A registered post type. This guide uses `acme_note`, registered as shown in [Definitions and settings](./settings#1-register-post-types-taxonomies-and-shortcodes).
 
 The repositories are plain objects over the WordPress APIs. They need no container binding: create them where you need them, or inject them into a service of your own. They are `final`: compose them, do not extend them.
 

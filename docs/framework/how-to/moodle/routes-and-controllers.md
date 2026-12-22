@@ -91,7 +91,7 @@ Every entry script hands the request to the same kernel and router, so each answ
 | --- | --- | --- |
 | `index.php` | none | pages and form posts, with the Moodle session |
 | `ajax.php` | `define('AJAX_SCRIPT', true);` | JSON routes called from the browser, with the Moodle session |
-| `api.php` | `define('NO_MOODLE_COOKIES', true);` | JSON routes for token clients, without a session ([step 6](#_6-accept-web-service-tokens)) |
+| `api.php` | `define('NO_MOODLE_COOKIES', true);` | JSON routes for token clients, without a session ([step 6](#6-accept-web-service-tokens)) |
 
 Each script then loads `config.php` and `lib.php` and calls `\local_acmenotes\app\Kernel::handle();`. Generate a URL with `$this->generateUrl($route, $params)` in a controller, or with `Kernel::routing()->generateUrl($route, $params)` anywhere else.
 

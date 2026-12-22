@@ -68,7 +68,7 @@ $observers = [
 ];
 ```
 
-Create `classes/observer.php`. It turns the Moodle event into an event of your plugin ([step 4](#_4-dispatch-and-listen-to-your-plugin-s-own-events)):
+Create `classes/observer.php`. It turns the Moodle event into an event of your plugin ([step 4](#4-dispatch-and-listen-to-your-plugins-own-events)):
 
 ```php
 <?php

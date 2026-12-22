@@ -261,7 +261,7 @@ The model's `$table` is the logical name; the query builder resolves the physica
 ## What can go wrong
 
 - **The table is not created.** `schemaVersion` is `0`, or the class is not in `schemaClasses()`. Raise the version and reload: the boot applies it.
-- **`MiddagPersistenceException` about a changed type or default.** The upgrade never alters an existing column, and the plugin fails to boot until the declaration and the table agree. Apply the change in the kernel's `beforeSchemaUpgrade()` ([step 2](#_2-let-the-adapter-create-and-upgrade-it)), revert the attribute, or add a new column instead.
+- **`MiddagPersistenceException` about a changed type or default.** The upgrade never alters an existing column, and the plugin fails to boot until the declaration and the table agree. Apply the change in the kernel's `beforeSchemaUpgrade()` ([step 2](#2-let-the-adapter-create-and-upgrade-it)), revert the attribute, or add a new column instead.
 - **`update() ... requires an "id" element`.** `update()` keys on a column named `id`. WordPress core tables use `ID`: write to them through the WordPress APIs or the [repositories](./repositories).
 - **A `LIKE` query matches too much.** A `%` or `_` in the user's term is a wildcard. Escape the term with `$wpdb->esc_like()` and pass the pattern as a parameter (`'%' . $wpdb->esc_like($term) . '%'`).
 - **A table name is refused.** A logical name is a bare identifier, and the physical name is at most 64 characters.

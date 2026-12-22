@@ -167,7 +167,7 @@ The how-to is [Boot diagnostics](../../../how-to/wordpress/diagnostics).
 
 ## Out of scope by design
 
-- **Token authentication.** No bearer-token or JWT code ships here. A token plugin authenticates the request through WordPress's `determine_current_user`, and a plugin that accepts its bearer tokens confirms them with `WpPluginOptions::$bearerTokenCheck` ([REST controllers](../../../how-to/wordpress/rest-controllers#_6-accept-bearer-tokens)).
+- **Token authentication.** No bearer-token or JWT code ships here. A token plugin authenticates the request through WordPress's `determine_current_user`, and a plugin that accepts its bearer tokens confirms them with `WpPluginOptions::$bearerTokenCheck` ([REST controllers](../../../how-to/wordpress/rest-controllers#6-accept-bearer-tokens)).
 - **Governed concerns.** Item storage, query engine, audit and activity feeds, outbox, tenancy, rate limits, payments, webhooks and CRM live in proprietary packages downstream.
 - **Widgets.** No `register_widget()` / `WP_Widget` surface. A plugin reaches the front end through the routing surfaces, shortcodes and the Inertia glue.
 - **Callbacks the adapter does not gate.** The adapter registers no block `render_callback`, no `register_rest_field()` callback, no meta `auth_callback` and no heartbeat handler. A plugin that registers one gates it itself ([Routing Surfaces](./routing-surfaces#callbacks-outside-the-kernel)).
