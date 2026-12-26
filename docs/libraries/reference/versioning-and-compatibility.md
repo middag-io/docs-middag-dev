@@ -37,7 +37,7 @@ From `2.0.0`:
 | Part     | May carry                                                                                                       |
 | -------- | --------------------------------------------------------------------------------------------------------------- |
 | PATCH    | Fixes only, per library; never raises a dependency floor                                                        |
-| MINOR    | Additive `@api` changes, new ranges and raised dependency floors, per library; never a break                   |
+| MINOR    | Additive `@api` changes, new ranges and raised dependency floors, per library; never a break, apart from the [rare exception](#when-a-host-breaks) of an adapter                   |
 | MAJOR    | Breaking `@api` changes, released as a family MAJOR and following [Deprecation](#deprecation); the only part that raises a platform floor (PHP or Symfony line) |
 | Previous | The last MINOR of the previous MAJOR receives critical and high severity security fixes only, from an `N.x` branch opened at the cut, for 6 months or until the end of life of the PHP or host version that motivated the new MAJOR, whichever comes first; the pre-stable line has none |
 
@@ -64,7 +64,22 @@ A pull request that waits for its window stays open and is kept current by mergi
 
 ### Deprecation
 
-A removal or incompatible change of an `@api` element ships only in a MAJOR. Where possible it is announced first in a MINOR of the current MAJOR: the element carries `@deprecated` naming its replacement, the changelog lists it, and code that still runs emits an `E_USER_DEPRECATED` notice where PHP can raise one. A change that cannot be deprecated in place, such as a new abstract method on an interface or a changed signature, ships in a MAJOR with an entry in `UPGRADING.md`.
+A removal or incompatible change of an `@api` element ships only in a MAJOR, apart from the [rare exception](#when-a-host-breaks) of an adapter. Where possible it is announced first in a MINOR of the current MAJOR: the element carries `@deprecated` naming its replacement, the changelog lists it, and code that still runs emits an `E_USER_DEPRECATED` notice where PHP can raise one. A change that cannot be deprecated in place, such as a new abstract method on an interface or a changed signature, ships in a MAJOR with an entry in `UPGRADING.md`.
+
+### When a host breaks
+
+An adapter wraps the API of a host, Moodle or WordPress, and the host may change it at any time. The rule is the same for the two adapters.
+
+- **The adapter absorbs the change.** A class that wraps an API of the host carries the full `@api` promise. When the host changes that API, a MINOR adds the new form and marks the old one `@deprecated`, naming the replacement. The old form stays until a MAJOR.
+- **The rare exception.** When the host itself breaks and there is no way to keep the old form, the break may ship outside a MAJOR. It is always announced here, in [Announced exceptions](#announced-exceptions), with what to change in your code. The changelog of the release links to it.
+
+### Announced exceptions
+
+None so far. Each one will have its line here, newest first:
+
+| Adapter and version | What the host broke | What to change in your code |
+| --- | --- | --- |
+| None | | |
 
 ## Library lifecycle and product lifecycle
 
@@ -78,7 +93,7 @@ The libraries and the products that consume them have separate lifecycles and se
 ## Maintenance
 
 - The libraries of the family are maintained by MIDDAG for its own products. The roadmap follows what those products need.
-- Issues and pull requests from outside MIDDAG are welcome and are handled on a best-effort basis: there is no response time and no commitment to accept a change.
+- Issues and pull requests from outside MIDDAG are welcome and are handled on a best-effort basis: there is no response time and no commitment to accept a change. How to send one is in [Contributing](./contributing).
 - Security follows the `SECURITY.md` of each library: report a vulnerability privately, never in a public issue.
 - Contacts: [opensource@middag.io](mailto:opensource@middag.io) for the project and its code of conduct, [security@middag.io](mailto:security@middag.io) for vulnerabilities.
 
