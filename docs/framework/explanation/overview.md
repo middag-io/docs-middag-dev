@@ -136,4 +136,4 @@ Apache-2.0. Support starts at `2.0.0`, the first stable release of the library f
 
 ## Contributing
 
-See [`CONTRIBUTING.md`](https://github.com/middag-io/middag-php-framework/blob/main/CONTRIBUTING.md) for the workflow, coding standards and quality gates.
+Start with [Contributing](/libraries/reference/contributing), which holds for every library. See [`CONTRIBUTING.md`](https://github.com/middag-io/middag-php-framework/blob/main/CONTRIBUTING.md) for the workflow, coding standards and quality gates.
