@@ -30,7 +30,7 @@ See [Architecture](./architecture) for the four pillars, the OSS × proprietary 
 composer require middag-io/framework
 ```
 
-The libraries of the family share the MAJOR version; MINOR and PATCH releases are per library ([The family](/libraries/reference/versioning-and-compatibility#the-family)). A project requires each package it imports with `^2.0`, or with the MINOR whose features it uses; a MINOR upgrade inside that range never breaks.
+The libraries of the family share the MAJOR version; MINOR and PATCH releases are per library ([The family](/libraries/reference/versioning-and-compatibility#the-family)). A project requires each package it imports with `^2.0`, or with the MINOR whose features it uses; what a MINOR may carry is in [Lifecycle](/libraries/reference/versioning-and-compatibility#lifecycle).
 
 ### Dependencies
 
@@ -132,7 +132,7 @@ The framework, the Moodle and WordPress adapters, `middag-io/ui` and `middag-io/
 
 ## Licensing note
 
-Apache-2.0. Support starts at `2.0.0`, the first stable release of the library family: from there a MINOR never breaks, and a removal leaves only in a MAJOR, deprecated first where possible. The rules and the compatibility matrix are in [Versioning and compatibility](/libraries/reference/versioning-and-compatibility); the public surface is listed in [`API-STABILITY.md`](https://github.com/middag-io/middag-php-framework/blob/main/API-STABILITY.md).
+Apache-2.0. Support starts at `2.0.0`, the first stable release of the library family: what each release may carry, and the compatibility matrix, are in [Versioning and compatibility](/libraries/reference/versioning-and-compatibility); the public surface is listed in [`API-STABILITY.md`](https://github.com/middag-io/middag-php-framework/blob/main/API-STABILITY.md).
 
 ## Contributing
 

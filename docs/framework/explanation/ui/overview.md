@@ -73,4 +73,4 @@ The records live in the repository, in [`docs/decisions`](https://github.com/mid
 
 ## Licensing note
 
-Apache-2.0. Support starts at `2.0.0`, the first stable release of the library family: from there breaking changes land only in a MAJOR. See [Versioning and compatibility](/libraries/reference/versioning-and-compatibility).
+Apache-2.0. Support starts at `2.0.0`, the first stable release of the library family. What each release may carry is in [Versioning and compatibility](/libraries/reference/versioning-and-compatibility).

@@ -52,7 +52,7 @@ The rules for extending, from [Extending](https://github.com/middag-io/middag-ph
 ## Changelog, decisions and help
 
 - [`CHANGELOG.md`](https://github.com/middag-io/middag-php-wordpress/blob/main/CHANGELOG.md) records every release; [Releases](https://github.com/middag-io/middag-php-wordpress/releases) carry the tags. release-please cuts every release from Conventional Commits; there are no manual tags.
-- The adapter shares only the MAJOR with the rest of the family: its MINOR and PATCH releases are its own, and its supported WordPress versions belong to it. What each kind of release may carry is in [Versioning and compatibility](/libraries/reference/versioning-and-compatibility).
+- The adapter shares only the MAJOR with the rest of the family: its MINOR and PATCH releases are its own, and its supported WordPress versions belong to it. What each kind of release may carry is in [Versioning and compatibility](/libraries/reference/versioning-and-compatibility), with the rare exception for [when a host breaks](/libraries/reference/versioning-and-compatibility#when-a-host-breaks).
 - The decision records live in [`middag-php-wordpress/docs/decisions`](https://github.com/middag-io/middag-php-wordpress/tree/main/docs/decisions).
 - Questions and bugs: [issues of `middag-php-wordpress`](https://github.com/middag-io/middag-php-wordpress/issues). Security reports: [`SECURITY.md`](https://github.com/middag-io/middag-php-wordpress/blob/main/SECURITY.md); do not open a public issue for a vulnerability.
 

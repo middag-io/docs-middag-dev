@@ -62,7 +62,7 @@ What stays `@internal` is the wiring a consumer never names: the database connec
 ## Changelog, decisions and help
 
 - [`CHANGELOG.md`](https://github.com/middag-io/middag-php-moodle/blob/main/CHANGELOG.md) records every release; [Releases](https://github.com/middag-io/middag-php-moodle/releases) carry the tags and the consumer impact of each release. [`UPGRADING.md`](https://github.com/middag-io/middag-php-moodle/blob/main/UPGRADING.md) starts at `2.0.0`.
-- release-please cuts every release from Conventional Commits; there are no manual tags. The adapter shares only the MAJOR with the rest of the family: its MINOR and PATCH releases are its own, and its supported Moodle versions belong to it ([Lifecycle](/libraries/reference/versioning-and-compatibility#lifecycle)).
+- release-please cuts every release from Conventional Commits; there are no manual tags. The adapter shares only the MAJOR with the rest of the family: its MINOR and PATCH releases are its own, and its supported Moodle versions belong to it ([Lifecycle](/libraries/reference/versioning-and-compatibility#lifecycle)). There is a rare exception for [when a host breaks](/libraries/reference/versioning-and-compatibility#when-a-host-breaks).
 - The decision records behind these pages live in [`middag-php-moodle/docs/decisions`](https://github.com/middag-io/middag-php-moodle/tree/main/docs/decisions).
 - Questions and bugs: [issues of `middag-php-moodle`](https://github.com/middag-io/middag-php-moodle/issues). Security reports: [`SECURITY.md`](https://github.com/middag-io/middag-php-moodle/blob/main/SECURITY.md) (security@middag.io); do not open a public issue for a vulnerability. Contact: opensource@middag.io for open-source questions, services@middag.io for services.
 
