@@ -180,7 +180,7 @@ protected static function services(ContainerBuilder $builder): void
 }
 ```
 
-The names `MIDDAGLIB_*` and `middaglib_*`, which every plugin shared before 2.0.0-rc.23, are not read from 2.0.0-rc.24 on. Save each setting under the name of the plugin before the update. A test site needs `ACME_SHOP_MAIL_SAFE_ADDRESS` or `acme_shop_mail_safe_address`: without it, the plugin sends no e-mail there.
+A test site needs `ACME_SHOP_MAIL_SAFE_ADDRESS` or `acme_shop_mail_safe_address`: without it, the plugin sends no e-mail there.
 
 ## Neutral defaults
 
