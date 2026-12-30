@@ -56,7 +56,25 @@ A capability inherited from an ancestor's `#[Auth]` is checked with that declara
 
 The readers take the Symfony `Request` the action received, never `WP_REST_Request::get_param()`. For typed input, prefer `#[MapRequestPayload]` with a DTO that carries validation constraints.
 
-`Http\Response\RestResponse` (`@api`) builds a `WP_REST_Response` in the adapter's envelope (`success`, `data`, `meta`, `message`, `errors`): `success()`, `created()`, `noContent()`, `paginated()`, `validationError()`, `unauthorized()`, `forbidden()`, `notFound()`, `conflict()`, `rateLimit()`, `error()` and `internalError()`. It serves code that answers WordPress directly. An action of the kernel returns an array, a `JsonSerializable` or a Symfony `Response`, never a `WP_REST_Response`; the same holds for the result of `validateRequired()`, so an action validates its input with `#[MapRequestPayload]` instead. Refusals of the gate and exceptions use the framework's error envelope ([Routing Surfaces](./routing-surfaces#dispatch)).
+`Http\Response\RestResponse` (`@api`) builds a `WP_REST_Response` for code that answers WordPress directly.
+
+- **A success** (`success()`, `created()` and `paginated()`) is `{success: true, data, meta, message, errors}`: `errors` is always `null`, and `meta` has the page only in `paginated()`. `noContent()` is a `204` with no body.
+- **An error** has the one form of every error of the plugin, `{success: false, error, message, request}`. `error` is the code, and `request` is the id of the request, the same as in the header `X-Request-Id` and in the log. `errors`, by field, and `detail` are there only when there is something to say.
+
+| Method | Status | `error` | Also in the body |
+| --- | --- | --- | --- |
+| `validationError()` | 422 | `validation_failed` | `errors` |
+| `unauthorized()` | 401 | `unauthorized` | `detail`, when given |
+| `forbidden()` | 403 | `forbidden` | `detail`, when given |
+| `notFound()` | 404 | `not_found` | |
+| `conflict()` | 409 | `conflict` | `detail`, when given |
+| `rateLimit()` | 429 | `rate_limited` | `detail`, and the header `Retry-After` |
+| `internalError()` | 500 | `server_error` | |
+| `error()` | 400, or the one given | the one given | `errors` and `detail`, when given |
+
+The constants `RestResponse::ERR_*` hold these codes, which come from the framework's `ErrorCode` ([Exception Hierarchy](../../exception-hierarchy#how-the-kernel-maps-a-throwable)).
+
+An action of the kernel returns an array, a `JsonSerializable` or a Symfony `Response`, never a `WP_REST_Response`; the same holds for the result of `validateRequired()`, so an action validates its input with `#[MapRequestPayload]` instead. Refusals of the gate and exceptions have the same form of error ([Routing Surfaces](./routing-surfaces#dispatch)).
 
 ## Why the bases do not share a parent
 

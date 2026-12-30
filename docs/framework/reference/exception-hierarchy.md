@@ -16,8 +16,10 @@ Reference for the typed exception hierarchy in `middag-io/framework` — the sta
 | `MiddagDomainException` | `MiddagException` | 400 | `http_error` | `info` |
 | `MiddagValidationException` | `MiddagDomainException` | 422 | `validation_failed` | `info` |
 | `MiddagNotFoundException` | `MiddagDomainException` | 404 | `not_found` | `info` |
+| `MiddagConflictException` | `MiddagDomainException` | 409 | `conflict` | `info` |
 | `MiddagInfrastructureException` | `MiddagException` | 500 | `server_error` | `error` |
 | `MiddagPersistenceException` | `MiddagInfrastructureException` | 500 | `server_error` | `error` |
+| `MiddagDuplicateRecordException` | `MiddagPersistenceException` | 500 | `server_error` | `error` |
 | `MiddagAuthenticationException` | `MiddagException` | 401 | `unauthorized` | `notice` |
 | `MiddagAuthorizationException` | `MiddagException` | 403 | `forbidden` | `notice` |
 | `MiddagCsrfTokenMismatchException` | `MiddagAuthorizationException` | 403 | `csrf_token_mismatch` | `warning` |
@@ -33,7 +35,7 @@ A throwable raised on any step, a PHP `Error` included, becomes a `kernel.except
 
 **One log line.** `ErrorListener` writes it once, at the level of the host's mapping, then `#[WithLogLevel]` on the class, then the default (`error` for a 5xx). A 400, 404 or 405 never logs at `warning` or above. A renderer never logs. The logger is the injected one wrapped in `RedactingLogger` and `FailSafeLogger`: a context key such as `password` or `token` reaches the log redacted, the trace carries no argument values, and a logger that throws does not change the response.
 
-**Body.** One JSON envelope, whoever writes it: `{success: false, error, message}`.
+**Body.** One JSON envelope, whoever writes it: `{success: false, error, message}`. In WordPress it also has `request`, the id of the request.
 
 | Status | `error` |
 |---|---|
@@ -43,7 +45,9 @@ A throwable raised on any step, a PHP `Error` included, becomes a `kernel.except
 | 403 from the CSRF check | `csrf_token_mismatch` |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` |
+| 409 | `conflict` |
 | 422 | `validation_failed` |
+| 429 | `rate_limited` |
 | any other 4xx | `http_error` |
 
 A request whose `Accept` lists `application/problem+json` (never an Inertia visit) gets RFC 9457 instead, with `type` of `urn:middag:error:<error code>`, `title`, `status`, `detail`, `code` and, on a 422, `violations`. An Inertia visit is never answered with JSON errors. The rendering goes through `ExceptionRendererInterface`: the host's renderer when bound, else `DefaultExceptionRenderer`, which shows the developer page only when the container's `kernel.debug` parameter is `true`.
@@ -60,7 +64,7 @@ Which layer may throw which type. This is a code-review convention, not a static
 | Infrastructure (persistence, external I/O) | `MiddagInfrastructureException`, `MiddagPersistenceException` |
 | Host boundary (adapters) | `MiddagInfrastructureException`, wrapping the host failure |
 | Kernel / HTTP | `MiddagLifecycleViolationException`, `MiddagAuthenticationException`, `MiddagAuthorizationException` |
-| Extensions | `MiddagDomainException`, `MiddagValidationException`, `MiddagNotFoundException`, `MiddagAuthorizationException` — never infrastructure types directly; they delegate to the service that coordinates that concern |
+| Extensions | `MiddagDomainException`, `MiddagValidationException`, `MiddagNotFoundException`, `MiddagConflictException`, `MiddagAuthorizationException` — never infrastructure types directly; they delegate to the service that coordinates that concern |
 
 `MiddagAuthenticationException` is reserved exclusively for the HTTP layer — domain/service code must never throw it directly. `MiddagCsrfTokenMismatchException` is raised by the access gate only. Any native exception (a database driver exception, for example) is wrapped into the matching framework exception before it crosses a layer boundary.
 
@@ -75,6 +79,7 @@ An extension is code that a host application adds on top of the framework: its s
 | `MiddagDomainException` | 400 | A business rule or invariant fails |
 | `MiddagValidationException` | 422 | Input fails validation; pass the field map as `errors:` (see [Validation errors](#validation-errors)) |
 | `MiddagNotFoundException` | 404 | A lookup by id or criteria finds no record |
+| `MiddagConflictException` | 409 | The moment does not allow the action, such as an order that is already closed |
 | `MiddagAuthorizationException` | 403 | The caller lacks the permission for the action |
 
 `MiddagNotFoundException` extends `MiddagDomainException`, so it belongs to the domain branch that the extension row already allows. The framework uses it the same way: `Model::findOrFail()` throws it when no record matches the key. An extension's service or data provider throws it when a record it was asked for does not exist, and the kernel answers 404.

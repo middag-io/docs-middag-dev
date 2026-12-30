@@ -88,6 +88,8 @@ Two registrars, one authorization model. Both register every route through `WpRe
 | capability denied | `WP_Error('forbidden', ..., ['status' => 403])` |
 | CSRF rejected | `WP_Error('csrf_token_mismatch', ..., ['status' => 403])` |
 
+The client receives each of these refusals as `{"success": false, "error": "<code>", "message": "...", "request": "<id>"}`. An error that WordPress itself writes on a route of the plugin, such as an expired nonce or a broken JSON body, has the same fields and keeps WordPress's `code` and `data` beside them, because the scripts of WordPress read them.
+
 It never throws: a failure while deciding is logged and answers `forbidden`. WordPress may call it again, so it has no side effect beyond logging.
 
 - **Cookie writes need the `wp_rest` nonce**, in the `X-WP-Nonce` header or the `_wpnonce` parameter. WordPress itself drops the cookie user of a REST request that carries no nonce.
@@ -100,7 +102,7 @@ It never throws: a failure while deciding is logged and answers `forbidden`. Wor
 
 - Action arguments come from the framework's argument resolver: route captures as named arguments, `Symfony\Component\HttpFoundation\Request` for the request, `#[MapRequestPayload]` and `#[MapQueryString]` for typed input, and `WP_REST_Request` for the WordPress object. An action never reads `get_param()`.
 - An action returns a Symfony `Response` or a value the framework turns into one: an array or a `JsonSerializable` becomes a `JsonResponse`. The response goes back to WordPress as a `WP_REST_Response`.
-- An exception becomes the framework's error envelope, `{"success": false, "error": "<code>", "message": "..."}`, with its status: `422 validation_failed` for a payload the mapper refuses, `500 server_error` for an unexpected throwable. An anonymous caller gets `401` before the payload is read, never `422`.
+- An exception becomes the framework's error envelope, `{"success": false, "error": "<code>", "message": "...", "request": "<id>"}`, with its status: `422 validation_failed` for a payload the mapper refuses, `500 server_error` for an unexpected throwable. An anonymous caller gets `401` before the payload is read, never `422`.
 
 ## Admin
 
