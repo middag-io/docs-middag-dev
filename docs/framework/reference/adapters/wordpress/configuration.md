@@ -163,13 +163,14 @@ The dump key covers the plugin version, the library versions, the environment an
 
 `Config\WpConfigResolver` (`@api`, `final readonly`) implements the framework's `ConfigResolverInterface`.
 
-- **Constructor:** `__construct(string $envPrefix = 'MIDDAGLIB_', string $optionPrefix = 'middaglib_')`.
+- **Constructor:** `__construct(string $envPrefix, string $optionPrefix)`. Neither has a default, so two plugins do not read the settings of each other by accident.
+- **`WpConfigResolver::forComponent($component)`** makes the prefixes of a component: `acme-shop` reads `ACME_SHOP_*` and `acme_shop_*`.
 - **Order per key:** the environment variable `{envPrefix}{KEY}` (upper-cased), then the `wp_options` row `{optionPrefix}{key}` (lower-cased), then the caller's default. Empty values count as absent.
 - **Per-entity keys:** `get($key, $entitySlug, $default)` tries `{key}_{slug}` first, then `{key}`.
 - `has($key, $entitySlug)` is `get(...) !== ''`.
 - Environment variables can come from `putenv()` in `wp-config.php`, a `.env` loader, the container's environment or the web server (`SetEnv`).
 
-The adapter binds `WpConfigResolver` with its neutral prefixes. A plugin binds its own in `services()`:
+The adapter binds `WpConfigResolver` with the prefixes of the component name, so a plugin that wants those registers nothing. One that wants others binds them in `services()`:
 
 ```php
 protected static function services(ContainerBuilder $builder): void
@@ -179,13 +180,15 @@ protected static function services(ContainerBuilder $builder): void
 }
 ```
 
+The names `MIDDAGLIB_*` and `middaglib_*`, which every plugin shared before 2.0.0-rc.23, are not read from 2.0.0-rc.24 on. Save each setting under the name of the plugin before the update. A test site needs `ACME_SHOP_MAIL_SAFE_ADDRESS` or `acme_shop_mail_safe_address`: without it, the plugin sends no e-mail there.
+
 ## Neutral defaults
 
 A default in the adapter names no plugin: a plugin that configures nothing does not inherit another vendor's names, and two unconfigured plugins collide only on a marker that says "came from this library, not configured". `middaglib` is that marker.
 
 | Class | Default | Set it with |
 | --- | --- | --- |
-| `WpConfigResolver` | `MIDDAGLIB_` / `middaglib_` | its constructor, in `services()` |
+| `WpConfigResolver` | the component name, `ACME_SHOP_` / `acme_shop_` | its constructor, in `services()` |
 | `WpHookfileLoader` | filter `middaglib_hookfiles`, file `middaglib_hooks.php` | `$filterName` and `$hookfileName` (by name: `$hookfileName` comes after other arguments), in `services()` |
 | `WpHostEventBridge` | `middaglib/` as a class default; the kernel binds `{component}/` | the component name |
 | `WpTranslator` | the component name | `WpPluginOptions::$textDomain` |

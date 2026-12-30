@@ -226,7 +226,7 @@ What each part does:
 - **`facadeBase()`, `hookFacade()` and `modelBase()`** name the classes of step 2.
 - **`messengerOptions()`** declares the plugin's queues. This plugin has none yet; [Queue work and run recurring commands](../../how-to/wordpress/queue) adds one.
 - **`moduleDirectories()`** tells the framework's `ServiceDiscovery` where your classes are. Every class under `src/` becomes a service, except `Core/`, the composition root.
-- **`services()`** holds the definitions you write by hand. They win over discovery and over the adapter's defaults. Here it gives the config resolver your own prefixes: the adapter's defaults are the neutral `MIDDAGLIB_` and `middaglib_` ([Neutral defaults](../../reference/adapters/wordpress/configuration#neutral-defaults)).
+- **`services()`** holds the definitions you write by hand. They win over discovery and over the adapter's defaults. Here it writes out the prefixes of the settings, which are the ones the adapter makes of the component name; change them there if you want others ([Configuration resolution](../../reference/adapters/wordpress/configuration#configuration-resolution)).
 - **`onActivate()` and `onDeactivate()`** run on activation and deactivation, without a container. They grant and revoke the capability.
 - **`wire()`** adds the plugin's entry hooks through `$this->on()`. It runs once, after a good boot. `static::get()` reads a service by id; the adapter's registrars, the router and the settings registrar can be read this way, and so can any id you list in `hostEntries()`.
 
